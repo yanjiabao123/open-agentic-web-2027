@@ -1,10 +1,35 @@
-// Browser page controller for CompeteMesh.
+// Browser page controller for CompeteMesh v2.0.
 // Manual UI controls and site-actions.js both call the exact same methods on App.page.
 import { PHASES } from "./data.js";
 import { CompeteMeshWorkspace } from "./workspace.js";
-import { probeOllama, recommendModel } from "../vendor/byok-smart-router/index.js";
+import {
+  buildLiveModelPool,
+  probeOllama,
+  recommendModel,
+} from "../vendor/byok-smart-router/index.js";
 
 const STORAGE_KEY = "competemesh.state.v1";
+
+const ROUTER_PRESETS = Object.freeze({
+  hybrid: {
+    label: "Ollama + DeepSeek Hybrid",
+    preference: "free_first",
+    ollamaTag: "qwen2.5-coder:7b",
+    providers: { otari: false, deepseek: true, gemini: false, openai: false },
+  },
+  otari_only: {
+    label: "Otari Free/Starter Only",
+    preference: "free_first",
+    ollamaTag: "",
+    providers: { otari: true, deepseek: false, gemini: false, openai: false },
+  },
+  multi_cloud: {
+    label: "Multi-Cloud Comparison",
+    preference: "quality_first",
+    ollamaTag: "",
+    providers: { otari: true, deepseek: true, gemini: true, openai: true },
+  },
+});
 
 function safeStorage() {
   try {
@@ -55,7 +80,6 @@ function makeEl(tag, className = "", text = "") {
 class CompeteMeshPage {
   constructor() {
     this.workspace = new CompeteMeshWorkspace({
-      today: "2026-12-29",
       initialState: loadStoredState(),
       onChange: () => {
         saveStoredState(this.workspace.state);
@@ -68,6 +92,40 @@ class CompeteMeshPage {
     this.lastAudit = null;
     this.lastBrief = null;
     this.lastWorkshop = null;
+    this.toastTimer = null;
+    this.confirmHandler = null;
+  }
+
+  setConfirmHandler(fn) {
+    this.confirmHandler = typeof fn === "function" ? fn : null;
+  }
+
+  notifyUi({ tab = "", highlightSelector = "", message = "" } = {}) {
+    if (typeof window === "undefined") return;
+    if (tab) {
+      this.switchTab(tab);
+    }
+    if (highlightSelector) {
+      const target = document.querySelector(highlightSelector);
+      if (target) {
+        target.classList.remove("pulse-highlight");
+        // Force reflow to restart highlight cleanly without moving focus.
+        void target.offsetWidth;
+        target.classList.add("pulse-highlight");
+        window.setTimeout(() => target.classList.remove("pulse-highlight"), 1600);
+      }
+    }
+    if (message) {
+      const toast = document.getElementById("live-toast");
+      if (toast) {
+        toast.textContent = message;
+        toast.hidden = false;
+        if (this.toastTimer) window.clearTimeout(this.toastTimer);
+        this.toastTimer = window.setTimeout(() => {
+          toast.hidden = true;
+        }, 4200);
+      }
+    }
   }
 
   readState(projectId = "") {
@@ -75,24 +133,86 @@ class CompeteMeshPage {
   }
 
   setActiveProject(projectId) {
-    return this.workspace.setActiveProject(projectId);
+    const res = this.workspace.setActiveProject(projectId);
+    if (res.ok) {
+      this.notifyUi({ message: "Switched active project." });
+    }
+    return res;
+  }
+
+  createProject(args = {}) {
+    const res = this.workspace.createProject(args);
+    if (res.ok) {
+      this.notifyUi({
+        tab: "board",
+        highlightSelector: "#panel-board",
+        message: `Created project "${res.project.name}".`,
+      });
+    }
+    return res;
   }
 
   analyzeBrief(args = {}) {
     const result = this.workspace.analyzeBrief(args);
     if (result.ok) {
       this.lastBrief = result;
-      if (typeof window !== "undefined") this.renderBrief(result);
+      if (typeof window !== "undefined") {
+        this.renderBrief(result);
+        this.notifyUi({
+          tab: "brief",
+          highlightSelector: "#brief-output",
+          message: "Rule breakdown complete — ready to import 6 phase tasks.",
+        });
+      }
     }
     return result;
   }
 
+  applyBriefPlan(args = {}) {
+    const res = this.workspace.applyBriefPlan(args);
+    if (res.ok) {
+      this.notifyUi({
+        tab: "board",
+        highlightSelector: "#kanban-board",
+        message: `Imported ${res.addedCount} phase task(s) to the board.`,
+      });
+    }
+    return res;
+  }
+
   addMilestoneTask(args = {}) {
-    return this.workspace.addMilestoneTask(args);
+    const res = this.workspace.addMilestoneTask(args);
+    if (res.ok) {
+      this.notifyUi({
+        tab: "board",
+        highlightSelector: `.task-card[data-task-id="${res.task.id}"]`,
+        message: `Added "${res.task.title}" to ${res.task.phase} (v${res.version}).`,
+      });
+    }
+    return res;
   }
 
   updateTaskStatus(args = {}) {
-    return this.workspace.updateTaskStatus(args);
+    const res = this.workspace.updateTaskStatus(args);
+    if (res.ok) {
+      this.notifyUi({
+        tab: "board",
+        highlightSelector: `.task-card[data-task-id="${res.task.id}"]`,
+        message: `Moved "${res.task.title}" to ${res.task.status} (v${res.version}).`,
+      });
+    }
+    return res;
+  }
+
+  deleteMilestoneTask(args = {}) {
+    const res = this.workspace.deleteMilestoneTask(args);
+    if (res.ok) {
+      this.notifyUi({
+        tab: "board",
+        message: `Removed "${res.removedTask.title}" (v${res.version}).`,
+      });
+    }
+    return res;
   }
 
   toggleMaterial(args = {}) {
@@ -103,6 +223,10 @@ class CompeteMeshPage {
     return this.workspace.updateRaciCell(args);
   }
 
+  updateRubricScore(args = {}) {
+    return this.workspace.updateRubricScore(args);
+  }
+
   buildWorkshopMarkdown(args = {}) {
     return this.workspace.buildWorkshopMarkdown(args);
   }
@@ -111,13 +235,28 @@ class CompeteMeshPage {
     const result = this.workspace.runReadinessAudit(args);
     if (result.ok) {
       this.lastAudit = result;
-      if (typeof window !== "undefined") this.renderAudit(result);
+      if (typeof window !== "undefined") {
+        this.renderAudit(result);
+        this.notifyUi({
+          tab: "audit",
+          highlightSelector: "#audit-output",
+          message: `Readiness audit: ${result.score}/100 (${result.verdict}).`,
+        });
+      }
     }
     return result;
   }
 
   recordQaPractice(args = {}) {
-    return this.workspace.recordQaPractice(args);
+    const res = this.workspace.recordQaPractice(args);
+    if (res.ok) {
+      this.notifyUi({
+        tab: "pitch",
+        highlightSelector: "#qa-output",
+        message: `Q&A scored ${res.entry.rubricScore}/10 and logged.`,
+      });
+    }
+    return res;
   }
 
   checkSealSubmission(args = {}) {
@@ -125,7 +264,15 @@ class CompeteMeshPage {
   }
 
   sealSubmissionPack(args = {}) {
-    return this.workspace.sealSubmissionPack(args);
+    const res = this.workspace.sealSubmissionPack(args);
+    if (res.ok) {
+      this.notifyUi({
+        tab: "board",
+        highlightSelector: "#sealed-list",
+        message: `Sealed snapshot "${res.pack.label}" (${res.pack.digest}).`,
+      });
+    }
+    return res;
   }
 
   checkResetWorkspace(args = {}) {
@@ -133,7 +280,82 @@ class CompeteMeshPage {
   }
 
   resetDemoWorkspace(args = {}) {
-    return this.workspace.resetDemoWorkspace(args);
+    const res = this.workspace.resetDemoWorkspace(args);
+    if (res.ok) {
+      this.lastBrief = null;
+      this.lastAudit = null;
+      this.notifyUi({
+        tab: "board",
+        highlightSelector: "#kanban-board",
+        message: "Workspace reset to initial Sample / Demo Data.",
+      });
+    }
+    return res;
+  }
+
+  recommendModelAction({
+    task = "",
+    preference = "free_first",
+    simulatedProviders = [],
+    ollamaModel = "",
+  } = {}) {
+    const cleanTask = String(task || "").trim();
+    if (cleanTask.length < 3) {
+      return { ok: false, reason: "Please provide at least 3 characters describing the task." };
+    }
+    const keys = {};
+    const providers = Array.isArray(simulatedProviders) ? simulatedProviders : [];
+    for (const p of providers) {
+      if (typeof p === "string" && p.trim()) {
+        keys[p.trim()] = "simulated-availability";
+      }
+    }
+    const cleanOllama = String(ollamaModel || "").trim();
+    const config = {
+      keys,
+      ollamaModels: cleanOllama ? [cleanOllama] : [],
+    };
+    const rec = recommendModel({ config, task: cleanTask, preference });
+    const pool = buildLiveModelPool(config).filter((m) => m.available);
+
+    const payload = {
+      ok: true,
+      mode: "deterministic-byok-router",
+      simulatedAvailability: providers.length > 0 || Boolean(cleanOllama),
+      pricingBasis: "public-reference-estimate",
+      taskCategory: rec.taskCategory,
+      taskCategoryLabel: rec.taskCategoryLabel,
+      complexity: rec.complexity,
+      preference: rec.preference,
+      selected: rec.selected
+        ? {
+            id: rec.selected.id,
+            name: rec.selected.name,
+            provider: rec.selected.provider,
+            costTier: rec.selected.costTier,
+            costLabel: rec.selected.costLabel,
+          }
+        : null,
+      capabilityScore: rec.capabilityScore,
+      selectedScore: rec.selectedScore,
+      estimatedCost: rec.estimatedCost,
+      reason: rec.reason,
+      alternatives: rec.alternatives,
+      upgradeHints: rec.upgradeHints,
+      availableCount: pool.length,
+    };
+
+    if (typeof window !== "undefined") {
+      this.renderRouterRecommendation(rec, { simulated: payload.simulatedAvailability });
+      this.notifyUi({
+        tab: "router",
+        highlightSelector: "#router-output",
+        message: rec.selected
+          ? `Router selected ${rec.selected.name} (${rec.preference}).`
+          : `No configured model matched "${rec.preference}".`,
+      });
+    }
+    return payload;
   }
 
   switchTab(tabName) {
@@ -157,6 +379,17 @@ class CompeteMeshPage {
   renderAll() {
     const snapshot = this.readState();
     const active = snapshot.activeProject;
+
+    const badge = document.getElementById("data-mode-badge");
+    if (badge) {
+      if (active.isSample) {
+        badge.textContent = "Sample / Demo Data";
+        badge.classList.remove("is-custom");
+      } else {
+        badge.textContent = "Custom Local Project";
+        badge.classList.add("is-custom");
+      }
+    }
 
     const select = document.getElementById("project-select");
     if (select) {
@@ -197,7 +430,10 @@ class CompeteMeshPage {
     setText("metric-materials", `${active.materialsPct}%`);
     setText("metric-risk", `Risk: ${active.riskLevel.toUpperCase()} (${active.overdueTasks.length} overdue)`);
     setText("metric-version", `v${active.version}`);
-    setText("metric-members", `${active.members.length} sample members`);
+    setText("metric-members", `${active.members.length} ${active.isSample ? "sample " : ""}members`);
+
+    const progressBar = document.getElementById("metric-progress-bar");
+    if (progressBar) progressBar.style.width = `${active.taskProgress.pct}%`;
 
     const gapsText = active.roleGaps.length
       ? `Role gaps: ${active.roleGaps.map((g) => `${g.role} (-${g.missing})`).join(", ")}.`
@@ -213,6 +449,7 @@ class CompeteMeshPage {
     this.renderQaLog(active);
     this.renderSealedPacks(active);
     this.renderCharts(active);
+    this.renderRubricSliders(active);
   }
 
   renderRaci(active) {
@@ -255,6 +492,30 @@ class CompeteMeshPage {
     container.appendChild(table);
   }
 
+  renderRubricSliders(active) {
+    const box = document.getElementById("rubric-sliders");
+    if (!box) return;
+    clearChildren(box);
+    const shortLabels = { tech: "Tech", design: "Design", impact: "Impact", idea: "Idea" };
+    for (const item of active.rubric) {
+      const row = makeEl("label", "slider-row");
+      const name = makeEl("span", "", `${shortLabels[item.key] || item.key} (${item.weight}%)`);
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = "0";
+      slider.max = "100";
+      slider.value = String(item.selfScore);
+      slider.setAttribute("aria-label", `${item.name} self-check score`);
+      const val = makeEl("strong", "tabular", String(item.selfScore));
+      slider.addEventListener("input", () => {
+        val.textContent = slider.value;
+        this.updateRubricScore({ key: item.key, selfScore: Number(slider.value) });
+      });
+      row.append(name, slider, val);
+      box.appendChild(row);
+    }
+  }
+
   renderCharts(active) {
     if (typeof document.createElementNS !== "function") return;
     const svgNS = "http://www.w3.org/2000/svg";
@@ -266,7 +527,6 @@ class CompeteMeshPage {
       return el;
     };
 
-    // 1. 4-Dimension Rubric Radar SVG
     const radarBox = document.getElementById("chart-radar");
     if (radarBox) {
       clearChildren(radarBox);
@@ -275,15 +535,24 @@ class CompeteMeshPage {
       const cx = width / 2;
       const cy = height / 2;
       const maxR = 72;
-      const svg = svgEl("svg", { width, height, viewBox: `0 0 ${width} ${height}`, style: "max-width:100%;height:auto;", role: "img", "aria-label": "Sample rubric self-check radar chart" });
+      const svg = svgEl("svg", {
+        width,
+        height,
+        viewBox: `0 0 ${width} ${height}`,
+        style: "max-width:100%;height:auto;",
+        role: "img",
+        "aria-label": "Rubric self-check radar chart",
+      });
       for (const ratio of [0.33, 0.66, 1]) {
         const r = maxR * ratio;
-        svg.appendChild(svgEl("polygon", {
-          points: `${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`,
-          fill: "none",
-          stroke: "#cbd5e1",
-          "stroke-width": 1,
-        }));
+        svg.appendChild(
+          svgEl("polygon", {
+            points: `${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`,
+            fill: "none",
+            stroke: "#cbd5e1",
+            "stroke-width": 1,
+          }),
+        );
       }
       svg.appendChild(svgEl("line", { x1: cx, y1: cy - maxR, x2: cx, y2: cy + maxR, stroke: "#cbd5e1", "stroke-width": 1 }));
       svg.appendChild(svgEl("line", { x1: cx - maxR, y1: cy, x2: cx + maxR, y2: cy, stroke: "#cbd5e1", "stroke-width": 1 }));
@@ -296,12 +565,14 @@ class CompeteMeshPage {
         `${cx},${(cy + maxR * scores[2]).toFixed(1)}`,
         `${(cx - maxR * scores[3]).toFixed(1)},${cy}`,
       ];
-      svg.appendChild(svgEl("polygon", {
-        points: pts.join(" "),
-        fill: "rgba(29, 78, 216, 0.2)",
-        stroke: "#1d4ed8",
-        "stroke-width": 2,
-      }));
+      svg.appendChild(
+        svgEl("polygon", {
+          points: pts.join(" "),
+          fill: "rgba(29, 78, 216, 0.22)",
+          stroke: "#1d4ed8",
+          "stroke-width": 2,
+        }),
+      );
       const labels = [
         { x: cx, y: cy - maxR - 12, text: `Tech (${active.rubric[0]?.selfScore ?? 0})`, anchor: "middle" },
         { x: cx + maxR + 8, y: cy + 4, text: `Design (${active.rubric[1]?.selfScore ?? 0})`, anchor: "start" },
@@ -316,7 +587,6 @@ class CompeteMeshPage {
       radarBox.appendChild(svg);
     }
 
-    // 2. Deliverable Readiness Donut SVG
     const donutBox = document.getElementById("chart-donut");
     if (donutBox) {
       clearChildren(donutBox);
@@ -326,18 +596,20 @@ class CompeteMeshPage {
       const dashOffset = circumference * (1 - pct / 100);
       const svg = svgEl("svg", { width: 220, height: 220, viewBox: "0 0 220 220", role: "img", "aria-label": `Deliverable readiness ${pct}%` });
       svg.appendChild(svgEl("circle", { cx: 110, cy: 104, r, fill: "none", stroke: "#e2e8f0", "stroke-width": 16 }));
-      svg.appendChild(svgEl("circle", {
-        cx: 110,
-        cy: 104,
-        r,
-        fill: "none",
-        stroke: pct >= 85 ? "#047857" : pct >= 50 ? "#1d4ed8" : "#b45309",
-        "stroke-width": 16,
-        "stroke-linecap": "round",
-        "stroke-dasharray": circumference.toFixed(2),
-        "stroke-dashoffset": dashOffset.toFixed(2),
-        transform: "rotate(-90 110 104)",
-      }));
+      svg.appendChild(
+        svgEl("circle", {
+          cx: 110,
+          cy: 104,
+          r,
+          fill: "none",
+          stroke: pct >= 85 ? "#047857" : pct >= 50 ? "#1d4ed8" : "#b45309",
+          "stroke-width": 16,
+          "stroke-linecap": "round",
+          "stroke-dasharray": circumference.toFixed(2),
+          "stroke-dashoffset": dashOffset.toFixed(2),
+          transform: "rotate(-90 110 104)",
+        }),
+      );
       const big = svgEl("text", { x: 110, y: 102, "text-anchor": "middle", fill: "#0f172a", "font-size": 28, "font-weight": 700 });
       big.textContent = `${pct}%`;
       const sub = svgEl("text", { x: 110, y: 124, "text-anchor": "middle", fill: "#475569", "font-size": 12 });
@@ -366,12 +638,14 @@ class CompeteMeshPage {
 
     for (const phase of PHASES) {
       const col = makeEl("div", "board-col");
+      col.setAttribute("data-phase", phase);
       const phaseTasks = active.tasks.filter((t) => t.phase === phase);
       col.appendChild(makeEl("h3", "", `${phase} (${phaseTasks.length})`));
 
       for (const task of phaseTasks) {
         const isOverdue = task.status !== "done" && task.due < this.workspace.today;
         const card = makeEl("div", isOverdue ? "task-card overdue" : "task-card");
+        card.setAttribute("data-task-id", task.id);
         card.appendChild(makeEl("div", "", task.title));
         card.appendChild(makeEl("div", "task-meta", `${task.owner} · Due ${task.due}${isOverdue ? " · Overdue" : ""}`));
 
@@ -389,13 +663,23 @@ class CompeteMeshPage {
           const res = this.updateTaskStatus({ taskId: task.id, status: sel.value });
           if (!res.ok) this.showBoardFeedback(res.reason);
         });
-        controls.appendChild(sel);
+
+        const delBtn = makeEl("button", "task-del-btn", "×");
+        delBtn.type = "button";
+        delBtn.title = "Delete task";
+        delBtn.setAttribute("aria-label", `Delete ${task.title}`);
+        delBtn.addEventListener("click", () => {
+          const res = this.deleteMilestoneTask({ taskId: task.id });
+          if (!res.ok) this.showBoardFeedback(res.reason);
+        });
+
+        controls.append(sel, delBtn);
         card.appendChild(controls);
         col.appendChild(card);
       }
 
       if (!phaseTasks.length) {
-        col.appendChild(makeEl("div", "muted", "No tasks"));
+        col.appendChild(makeEl("div", "muted", "No tasks yet"));
       }
       board.appendChild(col);
     }
@@ -419,7 +703,17 @@ class CompeteMeshPage {
       tdCheck.appendChild(cb);
 
       const tdName = makeEl("td", "", item.name);
-      const tdEv = makeEl("td", "", item.evidence || "No evidence noted yet");
+      const tdEv = document.createElement("td");
+      const evInput = document.createElement("input");
+      evInput.type = "text";
+      evInput.className = "evidence-input";
+      evInput.value = item.evidence || "";
+      evInput.placeholder = "Add evidence URL or note…";
+      evInput.setAttribute("aria-label", `Evidence for ${item.name}`);
+      evInput.addEventListener("change", () => {
+        this.toggleMaterial({ key: item.key, checked: item.checked, evidence: evInput.value });
+      });
+      tdEv.appendChild(evInput);
       tr.append(tdCheck, tdName, tdEv);
       tbody.appendChild(tr);
     }
@@ -427,6 +721,8 @@ class CompeteMeshPage {
 
   renderBrief(result) {
     const out = document.getElementById("brief-output");
+    const applyBtn = document.getElementById("btn-apply-brief");
+    if (applyBtn) applyBtn.hidden = false;
     if (!out) return;
     clearChildren(out);
     out.hidden = false;
@@ -455,7 +751,9 @@ class CompeteMeshPage {
     if (result.claimWarnings.length) {
       const warnHead = makeEl("p", "", "Claim warnings detected in draft pitch:");
       warnHead.style.fontWeight = "600";
+      warnHead.style.margin = "10px 0 4px";
       const ul = document.createElement("ul");
+      ul.style.margin = "0";
       for (const w of result.claimWarnings) {
         ul.appendChild(makeEl("li", "", `[${w.label}] "${w.excerpt}" — ${w.suggestion}`));
       }
@@ -475,12 +773,13 @@ class CompeteMeshPage {
     }
     const ul = document.createElement("ul");
     for (const entry of active.qaLog.slice(0, 6)) {
-      const li = makeEl(
-        "li",
-        "",
-        `[${entry.dimension} · ${entry.rubricScore}/10] Q: ${entry.question} — Feedback: ${entry.feedback}`,
+      ul.appendChild(
+        makeEl(
+          "li",
+          "",
+          `[${entry.dimension} · ${entry.rubricScore}/10] Q: ${entry.question} — Feedback: ${entry.feedback}`,
+        ),
       );
-      ul.appendChild(li);
     }
     out.appendChild(ul);
   }
@@ -507,51 +806,122 @@ class CompeteMeshPage {
     box.appendChild(ul);
   }
 
-  runRouterPreview() {
-    const task = document.getElementById("router-task")?.value || "";
-    const preference = document.getElementById("router-pref")?.value || "free_first";
-    const ollamaTag = (document.getElementById("router-ollama-tag")?.value || "").trim();
-    const config = {
-      keys: {
-        deepseek: (document.getElementById("router-key-deepseek")?.value || "").trim(),
-        otari: (document.getElementById("router-key-otari")?.value || "").trim(),
-        gemini: (document.getElementById("router-key-gemini")?.value || "").trim(),
-      },
-      ollamaModels: ollamaTag ? [ollamaTag] : [],
-    };
-    const rec = recommendModel({ config, task, preference });
+  renderRouterRecommendation(rec, { simulated = false } = {}) {
     const out = document.getElementById("router-output");
     if (!out) return;
     clearChildren(out);
-    out.appendChild(makeEl("div", "", `Category: ${rec.taskCategoryLabel} · Complexity: ${rec.complexity} · Strategy: ${rec.preference}`));
+
+    const head = document.createElement("div");
+    head.style.display = "flex";
+    head.style.flexWrap = "wrap";
+    head.style.gap = "6px";
+    head.style.alignItems = "center";
+    head.appendChild(makeEl("span", "pill pill-info", `${rec.taskCategoryLabel} · ${rec.complexity}`));
+    head.appendChild(makeEl("span", "pill pill-pass", rec.preference));
+    if (simulated) {
+      head.appendChild(makeEl("span", "pill pill-warn", "Simulated availability"));
+    }
+    out.appendChild(head);
+
     const reason = makeEl("p", "", rec.reason);
     reason.style.fontWeight = "600";
+    reason.style.margin = "8px 0 6px";
     out.appendChild(reason);
+
+    if (rec.selected) {
+      const bars = makeEl("div", "router-bars");
+      const rows = [
+        {
+          name: `${rec.selected.name} (selected)`,
+          cap: rec.capabilityScore,
+          rank: rec.selectedScore,
+          selected: true,
+        },
+        ...rec.alternatives.map((a) => ({
+          name: a.name,
+          cap: a.capabilityScore,
+          rank: a.rankScore,
+          selected: false,
+        })),
+      ];
+      for (const row of rows) {
+        const line = makeEl("div", "router-bar-row");
+        line.appendChild(makeEl("div", row.selected ? "router-bar-name is-selected" : "router-bar-name", row.name));
+        const track = makeEl("div", "router-bar-track");
+        const fill = makeEl("div", row.selected ? "router-bar-fill is-selected" : "router-bar-fill");
+        fill.style.width = `${Math.max(8, Math.min(100, (row.cap / 10) * 100))}%`;
+        track.appendChild(fill);
+        line.appendChild(track);
+        line.appendChild(makeEl("div", "tabular muted", `${row.cap}/10`));
+        bars.appendChild(line);
+      }
+      out.appendChild(bars);
+    }
+
     if (rec.estimatedCost) {
-      out.appendChild(
-        makeEl(
-          "div",
-          "muted",
-          `Estimated cost (${rec.estimatedCost.pricingBasis}): $${rec.estimatedCost.estimatedUsd} — ${rec.estimatedCost.disclaimer}`,
-        ),
+      const cost = makeEl(
+        "p",
+        "muted",
+        `Estimated cost (${rec.estimatedCost.pricingBasis}): $${rec.estimatedCost.estimatedUsd} — ${rec.estimatedCost.disclaimer}`,
       );
+      cost.style.marginTop = "8px";
+      out.appendChild(cost);
     }
-    if (rec.alternatives.length) {
-      out.appendChild(
-        makeEl(
-          "div",
-          "muted",
-          `Alternatives: ${rec.alternatives.map((a) => `${a.name} (${a.capabilityScore}/10, rank ${a.rankScore})`).join(" | ")}`,
-        ),
-      );
-    }
+
     if (rec.upgradeHints.length) {
       const ul = document.createElement("ul");
+      ul.style.margin = "8px 0 0";
       for (const hint of rec.upgradeHints) {
         ul.appendChild(makeEl("li", "", `Upgrade hint: ${hint}`));
       }
       out.appendChild(ul);
     }
+  }
+
+  runRouterPreview() {
+    const task = document.getElementById("router-task")?.value || "";
+    const preference = document.getElementById("router-pref")?.value || "free_first";
+    const ollamaTag = (document.getElementById("router-ollama-tag")?.value || "").trim();
+
+    const realKeys = {
+      deepseek: (document.getElementById("router-key-deepseek")?.value || "").trim(),
+      otari: (document.getElementById("router-key-otari")?.value || "").trim(),
+      gemini: (document.getElementById("router-key-gemini")?.value || "").trim(),
+      openai: (document.getElementById("router-key-openai")?.value || "").trim(),
+    };
+    const hasAnyRealKey = Object.values(realKeys).some(Boolean);
+    const keys = hasAnyRealKey
+      ? realKeys
+      : {
+          otari: document.getElementById("sim-otari")?.checked ? "simulated-availability" : "",
+          deepseek: document.getElementById("sim-deepseek")?.checked ? "simulated-availability" : "",
+          gemini: document.getElementById("sim-gemini")?.checked ? "simulated-availability" : "",
+          openai: document.getElementById("sim-openai")?.checked ? "simulated-availability" : "",
+        };
+
+    const config = {
+      keys,
+      ollamaModels: ollamaTag ? [ollamaTag] : [],
+    };
+    const rec = recommendModel({ config, task, preference });
+    this.renderRouterRecommendation(rec, { simulated: !hasAnyRealKey });
+  }
+
+  applyRouterPreset(presetId) {
+    const preset = ROUTER_PRESETS[presetId];
+    if (!preset) return;
+    const prefSel = document.getElementById("router-pref");
+    const ollamaInput = document.getElementById("router-ollama-tag");
+    if (prefSel) prefSel.value = preset.preference;
+    if (ollamaInput) ollamaInput.value = preset.ollamaTag;
+    for (const [provider, enabled] of Object.entries(preset.providers)) {
+      const cb = document.getElementById(`sim-${provider}`);
+      if (cb) cb.checked = enabled;
+    }
+    for (const btn of document.querySelectorAll("[data-router-preset]")) {
+      btn.classList.toggle("is-active", btn.getAttribute("data-router-preset") === presetId);
+    }
+    this.runRouterPreview();
   }
 
   async probeLocalOllama() {
@@ -585,6 +955,36 @@ class CompeteMeshPage {
       document.getElementById(`tab-${name}`)?.addEventListener("click", () => this.switchTab(name));
     }
 
+    // New Project Dialog
+    const npDialog = document.getElementById("new-project-dialog");
+    const npForm = document.getElementById("new-project-form");
+    document.getElementById("btn-new-project")?.addEventListener("click", () => {
+      const deadlineInput = document.getElementById("np-deadline");
+      if (deadlineInput && !deadlineInput.value) {
+        const d = new Date();
+        d.setDate(d.getDate() + 14);
+        deadlineInput.value = d.toISOString().slice(0, 10);
+      }
+      npDialog?.showModal();
+    });
+    npDialog?.addEventListener("close", () => {
+      const outcome = npDialog.returnValue;
+      npDialog.returnValue = "";
+      if (outcome !== "create") return;
+      const res = this.createProject({
+        name: document.getElementById("np-name")?.value || "",
+        track: document.getElementById("np-track")?.value || "",
+        deadline: document.getElementById("np-deadline")?.value || "",
+        members: document.getElementById("np-members")?.value || "",
+      });
+      if (!res.ok) {
+        this.showBoardFeedback(res.reason);
+      } else {
+        npForm?.reset();
+      }
+    });
+
+    // Workshop generators
     document.getElementById("btn-ws-readme")?.addEventListener("click", () => this.renderWorkshop("readme"));
     document.getElementById("btn-ws-script")?.addEventListener("click", () => this.renderWorkshop("video_script"));
     document.getElementById("btn-ws-disclosure")?.addEventListener("click", () => this.renderWorkshop("disclosure"));
@@ -646,25 +1046,43 @@ class CompeteMeshPage {
       }
     });
 
+    document.getElementById("btn-apply-brief")?.addEventListener("click", () => {
+      if (!this.lastBrief) return;
+      const res = this.applyBriefPlan({
+        schedule: this.lastBrief.schedule,
+        criteria: this.lastBrief.criteria,
+      });
+      this.showBoardFeedback(res.ok ? `Imported ${res.addedCount} phase task(s) from brief.` : res.reason);
+    });
+
     document.getElementById("audit-form")?.addEventListener("submit", (ev) => {
       ev.preventDefault();
       this.runReadinessAudit({ draftPitchText: document.getElementById("audit-pitch")?.value || "" });
     });
 
-    const handleSeal = () => {
+    const handleSeal = async () => {
       const state = this.readState();
       const label = `Manual snapshot (${state.today})`;
+      if (this.confirmHandler) {
+        const ok = await this.confirmHandler("seal_submission_pack", {
+          label,
+          expectedVersion: state.version,
+        });
+        if (!ok) return;
+      }
       const res = this.sealSubmissionPack({ label, expectedVersion: state.version });
       this.showBoardFeedback(res.ok ? `Sealed "${res.pack.label}" (${res.pack.digest}).` : res.reason);
-      this.switchTab("board");
     };
     document.getElementById("btn-seal-quick")?.addEventListener("click", handleSeal);
     document.getElementById("btn-seal-audit")?.addEventListener("click", handleSeal);
 
-    document.getElementById("btn-reset-demo")?.addEventListener("click", () => {
+    document.getElementById("btn-reset-demo")?.addEventListener("click", async () => {
       const state = this.readState();
-      if (typeof window !== "undefined" && !window.confirm("Reset workspace back to initial Sample / Demo Data?")) {
-        return;
+      if (this.confirmHandler) {
+        const ok = await this.confirmHandler("reset_demo_workspace", {
+          expectedVersion: state.version,
+        });
+        if (!ok) return;
       }
       const res = this.resetDemoWorkspace({ expectedVersion: state.version });
       this.showBoardFeedback(res.ok ? "Workspace reset to initial Sample / Demo Data." : res.reason);
@@ -688,8 +1106,23 @@ class CompeteMeshPage {
       if (aInput) aInput.value = "";
     });
 
+    // Router Lab events & initial rich render
+    for (const btn of document.querySelectorAll("[data-router-preset]")) {
+      btn.addEventListener("click", () => this.applyRouterPreset(btn.getAttribute("data-router-preset")));
+    }
+    for (const btn of document.querySelectorAll("[data-router-task]")) {
+      btn.addEventListener("click", () => {
+        const input = document.getElementById("router-task");
+        if (input) input.value = btn.getAttribute("data-router-task") || "";
+        this.runRouterPreview();
+      });
+    }
+    for (const id of ["sim-otari", "sim-deepseek", "sim-gemini", "sim-openai", "router-pref"]) {
+      document.getElementById(id)?.addEventListener("change", () => this.runRouterPreview());
+    }
     document.getElementById("btn-router-eval")?.addEventListener("click", () => this.runRouterPreview());
     document.getElementById("btn-router-probe")?.addEventListener("click", () => this.probeLocalOllama());
+    this.applyRouterPreset("hybrid");
   }
 }
 

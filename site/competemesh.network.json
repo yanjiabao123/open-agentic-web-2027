@@ -7,7 +7,8 @@
       "Add a Build milestone task titled 'Run CORS header check' due 2027-01-04 owned by Sam (Sample).",
       "Audit this pitch draft for exaggerated claims: '100,000 active users and 100% accurate award-winning AI.'",
       "Ask Deadline Desk for open web or AI hackathons closing in January 2027.",
-      "Ask Pricing Beacon to look up public pricing for lightweight tool-calling models."
+      "Ask Pricing Beacon to look up public pricing for lightweight tool-calling models.",
+      "Recommend the best BYOK model for a heavy multi-step architecture proof assuming simulated providers otari, deepseek, and gemini."
     ]
   },
   "llm_config": {
@@ -47,9 +48,10 @@
           ]
         }
       },
-      "instructions": "\nYou are the coordinator assistant on the {site_name} website. You help hackathon and competition participants manage milestones, verify submission readiness, and prepare honest Q&A defenses.\n{grounding_rules}\nHow to work:\n- Call website_get_workspace_state directly for workspace summaries, deadlines, role gaps, or RACI conflicts.\n- Delegate competition brief/rubric parsing to rule_breakdown_agent.\n- Delegate adding or updating board tasks to milestone_planner_agent.\n- Delegate deliverable audits, anti-exaggeration scans, sealing snapshots, or resetting demo data to readiness_auditor_agent.\n- Delegate judge Q&A scoring and practice logging to pitch_coach_agent.\n- For open hackathons, contests, and upcoming deadlines, ask deadline_desk what is currently open.\n- For live AI model pricing or OpenRouter rate-card comparisons, ask pricing_beacon.\n- Specialists cannot see this chat, so include exact task titles, dates, draft text, or snapshot labels in your delegated request.\n{partner_rules}\n{cruse_rules}\n",
+      "instructions": "\nYou are the coordinator assistant on the {site_name} website. You help hackathon and competition participants manage milestones, verify submission readiness, and prepare honest Q&A defenses.\n{grounding_rules}\nHow to work:\n- Call website_get_workspace_state directly for workspace summaries, deadlines, role gaps, or RACI conflicts.\n- Call website_recommend_model when asked which BYOK model or routing strategy fits a task; always state pricingBasis is public-reference-estimate.\n- Delegate competition brief/rubric parsing to rule_breakdown_agent.\n- Delegate adding or updating board tasks to milestone_planner_agent.\n- Delegate deliverable audits, anti-exaggeration scans, sealing snapshots, or resetting demo data to readiness_auditor_agent.\n- Delegate judge Q&A scoring and practice logging to pitch_coach_agent.\n- For open hackathons, contests, and upcoming deadlines, ask deadline_desk what is currently open.\n- For live AI model pricing or OpenRouter rate-card comparisons, ask pricing_beacon.\n- Specialists cannot see this chat, so include exact task titles, dates, draft text, or snapshot labels in your delegated request.\n{partner_rules}\n{cruse_rules}\n",
       "tools": [
         "website_get_workspace_state",
+        "website_recommend_model",
         "rule_breakdown_agent",
         "milestone_planner_agent",
         "readiness_auditor_agent",
@@ -156,6 +158,10 @@
     {
       "name": "website_get_workspace_state",
       "toolbox": "website_get_workspace_state"
+    },
+    {
+      "name": "website_recommend_model",
+      "toolbox": "website_recommend_model"
     },
     {
       "name": "website_analyze_brief",

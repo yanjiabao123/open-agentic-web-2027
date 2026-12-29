@@ -1,10 +1,11 @@
 // Mounts the Open Agentic Web runtime inside CompeteMesh.
-// Also provides custom accessible confirmation dialogs for irreversible actions.
+// Also provides custom accessible confirmation dialogs for irreversible actions
+// and wires Quick Try Prompt Chips to the runtime chat input.
 import { App } from "./js/app.js";
 
 export class AssistantMount {
   static GREETING =
-    "Welcome to CompeteMesh (all preloaded projects are Sample / Demo Data). Ask me to inspect deadlines and role gaps, break down a brief, update milestones, audit pitch claims, or seal a readiness snapshot.";
+    "Welcome to CompeteMesh v2.0 (preloaded projects are Sample / Demo Data). Ask me to inspect deadlines, break down a brief, update milestones, audit pitch claims, recommend a BYOK model, or seal a snapshot.";
 
   static DIALOGS = {
     seal_submission_pack: {
@@ -26,6 +27,7 @@ export class AssistantMount {
   static async start() {
     const status = document.querySelector("#assistant-status");
     const siteBase = new URL("./", import.meta.url).href;
+    AssistantMount.bindPromptChips();
     try {
       const { boot } = await import("./runtime/index.js");
       const booted = await boot("#agent-app", {
@@ -51,18 +53,43 @@ export class AssistantMount {
     } catch (error) {
       if (status) {
         status.textContent =
-          "The assistant could not load. You can still use the manual workspace panels above.";
+          "The assistant could not load. You can still use the manual workspace panels on the left.";
       }
       console.error("Assistant startup failed", error);
       return null;
     }
   }
 
+  static bindPromptChips() {
+    const chips = document.querySelectorAll(".prompt-chip[data-prompt]");
+    for (const chip of chips) {
+      chip.addEventListener("click", () => {
+        const prompt = chip.getAttribute("data-prompt") || "";
+        const input = document.querySelector("#ns-input");
+        if (!prompt || !input) return;
+        input.value = prompt;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        const hasKey = AssistantMount.engine && !AssistantMount.needsKey(AssistantMount.engine);
+        if (hasKey) {
+          document.querySelector(".ns-send")?.click();
+          return;
+        }
+        const settings = document.querySelector(".assistant-settings");
+        if (settings) settings.open = true;
+        input.focus();
+        App.page.notifyUi({
+          message: "Prompt loaded — add a BYOK key in AI model settings to run live.",
+        });
+      });
+    }
+  }
+
   static needsKey(engine) {
     return (
-      !engine.mockLLM &&
-      !engine.publisherFundedLLM &&
-      (!engine.byokKey || engine.byokKey === "demo")
+      !engine ||
+      (!engine.mockLLM &&
+        !engine.publisherFundedLLM &&
+        (!engine.byokKey || engine.byokKey === "demo"))
     );
   }
 
@@ -71,6 +98,24 @@ export class AssistantMount {
     if (first) {
       first.textContent = AssistantMount.GREETING;
     }
+  }
+
+  static async confirmAction(action, args = {}) {
+    const pageOrigin = typeof document !== "undefined" && document.URL
+      ? new URL(document.URL).origin
+      : "http://localhost";
+    const item = {
+      action,
+      origin: pageOrigin,
+      effect: "irreversible",
+      arguments: args,
+    };
+    const content = AssistantMount.dialogContent(item);
+    if (content.refusal) {
+      App.page.showBoardFeedback(content.refusal);
+      return false;
+    }
+    return new Promise(AssistantMount.openDialog.bind(null, content));
   }
 
   static async review(items) {
@@ -206,8 +251,10 @@ export class AssistantMount {
     declineButton.addEventListener("click", dialog.close.bind(dialog, "decline"));
 
     dialog.addEventListener("close", () => {
+      const outcome = dialog.returnValue;
+      dialog.returnValue = "";
       dialog.remove();
-      resolve(dialog.returnValue === "confirm");
+      resolve(outcome === "confirm");
     });
 
     dialog.append(exact, confirmButton, declineButton);
@@ -223,5 +270,6 @@ export class AssistantMount {
 }
 
 if (typeof window !== "undefined") {
+  App.page.setConfirmHandler((action, args) => AssistantMount.confirmAction(action, args));
   await AssistantMount.start();
 }

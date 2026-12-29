@@ -150,11 +150,12 @@ test("network passes runtime validation, grounding rules, and closed peer policy
   assert.ok(front.tools.includes("https://pricing-beacon-hub.github.io/pricing_beacon"));
 });
 
-test("all 8 manifest actions are registered and bridge shares read-only actions only", async () => {
+test("all 9 manifest actions are registered and bridge shares 3 read-only actions only", async () => {
   const loaded = await loadSite();
   const registry = await createRegistry();
   const registered = new Map(registry.catalog(scope()).map((e) => [e.name, e]));
 
+  assert.equal(loaded.manifest.actions.agentTools.length, 9);
   for (const name of loaded.manifest.actions.agentTools) {
     assert.ok(registered.has(name), `Missing registered action: ${name}`);
     const entry = registered.get(name);
@@ -166,11 +167,73 @@ test("all 8 manifest actions are registered and bridge shares read-only actions 
   }
 
   const shared = await bridgeActions();
-  assert.equal(shared.size, 2);
+  assert.equal(shared.size, 3);
   for (const [name, def] of shared) {
     assert.equal(def.effect, "read", `Shared bridge action ${name} must be read-only.`);
     assert.equal(def.availability, "bridge");
   }
+  assert.ok(shared.has("recommend_model"));
+});
+
+test("website_recommend_model returns public-reference-estimate via coordinator tool dispatch", async () => {
+  const loaded = await loadSite();
+  const registry = await createRegistry();
+  const ctx = createContext(loaded, registry, new ScriptedModel([]), async () => true);
+  const entry = await toolForAgent(loaded, ctx, "competemesh_coordinator", "recommend_model");
+  assert.ok(entry, "Coordinator must expose website_recommend_model.");
+
+  const receipt = await dispatchToolCall(
+    ctx,
+    entry,
+    {
+      task: "Provide a deep reasoning proof and complex multi-step architecture trade-off analysis",
+      preference: "free_first",
+      simulatedProviders: ["otari", "deepseek", "gemini"],
+    },
+    null,
+    [],
+  );
+  assert.equal(receipt.status, "succeeded");
+  assert.equal(receipt.result.ok, true);
+  assert.equal(receipt.result.pricingBasis, "public-reference-estimate");
+  assert.equal(receipt.result.simulatedAvailability, true);
+  assert.ok(receipt.result.selected, "Should select a simulated available model.");
+});
+
+test("v2.0 workspace methods create projects, import brief plans, delete tasks, and update rubric scores", () => {
+  const created = App.page.createProject({
+    name: "Spring Agentic Hack",
+    track: "Open Web",
+    deadline: "2027-03-01",
+    members: "Maya, Leo",
+  });
+  assert.equal(created.ok, true);
+  assert.equal(created.project.isSample, false);
+  assert.equal(App.page.readState().isSampleData, false);
+  assert.equal(created.project.members.length, 2);
+
+  const brief = App.page.analyzeBrief({
+    briefText: "Tech 40%, Design 25%, Impact 20%, Idea 15%. Requires manifest, MIT repo, and demo video.",
+  });
+  assert.equal(brief.ok, true);
+  const imported = App.page.applyBriefPlan({ schedule: brief.schedule, criteria: brief.criteria });
+  assert.equal(imported.ok, true);
+  assert.equal(imported.addedCount, 6);
+
+  const duplicate = App.page.applyBriefPlan({ schedule: brief.schedule, criteria: brief.criteria });
+  assert.equal(duplicate.ok, false);
+
+  const updatedRubric = App.page.updateRubricScore({ key: "tech", selfScore: 120 });
+  assert.equal(updatedRubric.ok, true);
+  assert.equal(updatedRubric.item.selfScore, 100);
+
+  const firstTaskId = App.page.readState().activeProject.tasks[0].id;
+  const removed = App.page.deleteMilestoneTask({ taskId: firstTaskId });
+  assert.equal(removed.ok, true);
+  assert.equal(App.page.readState().activeProject.tasks.length, 5);
+
+  // Restore original sample active project for downstream tests
+  App.page.setActiveProject("sample-oaw");
 });
 
 test("front agent read tool runs within CALL_BUDGET", async (t) => {
@@ -308,6 +371,11 @@ test("RACI cell updates and Workshop Markdown generation work accurately", () =>
 
   const disclosure = App.page.buildWorkshopMarkdown({ kind: "disclosure" });
   assert.ok(disclosure.markdown.includes("public-reference-estimate"));
+
+  const audit = App.page.runReadinessAudit({
+    draftPitchText: "100,000 active users, 100% accurate award-winning AI, and $50,000 MRR.",
+  });
+  assert.equal(audit.claimWarnings.length, 4, "Should flag all 4 overstated claim categories including $50,000 MRR.");
 });
 
 test("partner action routes to runtime dialog and consent card manages focus", async () => {

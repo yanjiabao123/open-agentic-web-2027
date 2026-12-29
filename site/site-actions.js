@@ -219,4 +219,43 @@ export function registerActions(actions) {
     },
     execute: (args) => App.page.resetDemoWorkspace(args),
   });
+
+  actions.register({
+    name: "recommend_model",
+    description:
+      "Run the deterministic zero-dependency BYOK Smart Model Router locally to recommend the best model and strategy for a task. Returns public-reference-estimate pricingBasis (never live billing) and makes no network calls.",
+    effect: "read",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["task"],
+      properties: {
+        task: {
+          type: "string",
+          minLength: 3,
+          maxLength: 1000,
+          description: "Task description to classify and route.",
+        },
+        preference: {
+          type: "string",
+          enum: ["free_first", "quality_first", "local_only"],
+          description: "Routing strategy; defaults to free_first.",
+        },
+        simulatedProviders: {
+          type: "array",
+          items: {
+            type: "string",
+            enum: ["otari", "deepseek", "gemini", "openai", "openrouter"],
+          },
+          description: "Optional list of provider IDs to simulate as configured for preview only.",
+        },
+        ollamaModel: {
+          type: "string",
+          maxLength: 80,
+          description: "Optional local Ollama model tag to include as costTier 0.",
+        },
+      },
+    },
+    execute: (args) => App.page.recommendModelAction(args),
+  });
 }

@@ -9,7 +9,8 @@
             "Add a Build milestone task titled 'Run CORS header check' due 2027-01-04 owned by Sam (Sample).",
             "Audit this pitch draft for exaggerated claims: '100,000 active users and 100% accurate award-winning AI.'",
             "Ask Deadline Desk for open web or AI hackathons closing in January 2027.",
-            "Ask Pricing Beacon to look up public pricing for lightweight tool-calling models."
+            "Ask Pricing Beacon to look up public pricing for lightweight tool-calling models.",
+            "Recommend the best BYOK model for a heavy multi-step architecture proof assuming simulated providers otari, deepseek, and gemini."
         ]
     },
 
@@ -82,6 +83,7 @@ You are the coordinator assistant on the {site_name} website. You help hackathon
 {grounding_rules}
 How to work:
 - Call website_get_workspace_state directly for workspace summaries, deadlines, role gaps, or RACI conflicts.
+- Call website_recommend_model when asked which BYOK model or routing strategy fits a task; always state pricingBasis is public-reference-estimate.
 - Delegate competition brief/rubric parsing to rule_breakdown_agent.
 - Delegate adding or updating board tasks to milestone_planner_agent.
 - Delegate deliverable audits, anti-exaggeration scans, sealing snapshots, or resetting demo data to readiness_auditor_agent.
@@ -94,6 +96,7 @@ How to work:
 """,
             "tools": [
                 "website_get_workspace_state",
+                "website_recommend_model",
                 "rule_breakdown_agent",
                 "milestone_planner_agent",
                 "readiness_auditor_agent",

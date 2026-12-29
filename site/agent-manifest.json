@@ -17,7 +17,8 @@
         "Add a Build milestone task titled 'Run CORS header check' due 2027-01-04 owned by Sam (Sample).",
         "Audit this pitch draft for exaggerated claims: '100,000 active users and 100% accurate award-winning AI.'",
         "Ask Deadline Desk for open web or AI hackathons closing in January 2027.",
-        "Ask Pricing Beacon to look up public pricing for lightweight tool-calling models."
+        "Ask Pricing Beacon to look up public pricing for lightweight tool-calling models.",
+        "Recommend the best BYOK model for a heavy multi-step architecture proof assuming simulated providers otari, deepseek, and gemini."
       ]
     }
   ],
@@ -83,7 +84,8 @@
       "update_task_status",
       "record_qa_practice",
       "seal_submission_pack",
-      "reset_demo_workspace"
+      "reset_demo_workspace",
+      "recommend_model"
     ]
   }
 }

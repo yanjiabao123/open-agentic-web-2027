@@ -131,7 +131,7 @@ export class CompeteMeshWorkspace {
     return {
       id: project.id,
       name: project.name,
-      isSample: true,
+      isSample: Boolean(project.isSample),
       track: project.track,
       deadline: project.deadline,
       daysLeft,
@@ -164,13 +164,14 @@ export class CompeteMeshWorkspace {
     const active = this._findProject(projectId) || this.state.projects[0];
     return {
       today: this.today,
-      isSampleData: true,
+      isSampleData: Boolean(active.isSample),
       activeProjectId: active.id,
       version: active.version,
       siteFacts: deepClone(SITE_FACTS),
       projects: this.state.projects.map((p) => ({
         id: p.id,
         name: p.name,
+        isSample: Boolean(p.isSample),
         track: p.track,
         deadline: p.deadline,
         daysLeft: daysBetween(this.today, p.deadline),
@@ -181,6 +182,158 @@ export class CompeteMeshWorkspace {
       })),
       activeProject: this._summarizeProject(active),
     };
+  }
+
+  createProject({ name = "", track = "", deadline = "", members = "" } = {}) {
+    const cleanName = String(name || "").trim();
+    if (cleanName.length < 2) {
+      return { ok: false, reason: "Project name must be at least 2 characters." };
+    }
+    const cleanDeadline = String(deadline || "").trim();
+    if (!ISO_DATE_RE.test(cleanDeadline)) {
+      return { ok: false, reason: "Deadline must use YYYY-MM-DD format." };
+    }
+    const cleanTrack = String(track || "").trim() || "General Hackathon";
+    const parsedNames = Array.isArray(members)
+      ? members.map((n) => String(n || "").trim()).filter(Boolean)
+      : String(members || "")
+          .split(/[,;\n]+/)
+          .map((n) => n.trim())
+          .filter(Boolean);
+    const memberNames = parsedNames.length ? parsedNames.slice(0, 8) : ["Owner"];
+    const coreRoles = REQUIRED_ROLES.map((r) => r.role);
+    const projectMembers = memberNames.map((memberName, idx) => ({
+      id: this._nextId("m"),
+      name: memberName,
+      role: coreRoles[idx % coreRoles.length],
+    }));
+
+    const leadId = projectMembers[0].id;
+    const raci = {};
+    for (const phase of PHASES) {
+      raci[phase] = { [leadId]: "A" };
+    }
+
+    const project = {
+      id: this._nextId("proj"),
+      name: cleanName,
+      isSample: false,
+      track: cleanTrack,
+      deadline: cleanDeadline,
+      version: 1,
+      rubric: [
+        { key: "tech", name: "Technological Implementation", weight: 25, selfScore: 50 },
+        { key: "design", name: "Design & Product Flow", weight: 25, selfScore: 50 },
+        { key: "impact", name: "Potential Impact & Open Tools", weight: 25, selfScore: 50 },
+        { key: "idea", name: "Quality of the Idea", weight: 25, selfScore: 50 },
+      ],
+      members: projectMembers,
+      raci,
+      tasks: [],
+      materials: [
+        { key: "live_url", name: "Public HTTPS site URL with CORS", checked: false, evidence: "" },
+        { key: "manifest", name: "agent-manifest.json & .network.json", checked: false, evidence: "" },
+        { key: "repo", name: "MIT open-source repository", checked: false, evidence: "" },
+        { key: "video", name: "<2 min human-voice YouTube demo", checked: false, evidence: "" },
+        { key: "screenshots", name: "16:9 product screenshots", checked: false, evidence: "" },
+        { key: "disclosure", name: "Honest New & Existing disclosure", checked: false, evidence: "" },
+      ],
+      qaLog: [],
+      sealedPacks: [],
+      createdAt: this.today,
+    };
+
+    this.state.projects.push(project);
+    this.state.activeProjectId = project.id;
+    this.onChange();
+    return { ok: true, project: this._summarizeProject(project), activeProjectId: project.id };
+  }
+
+  applyBriefPlan({ projectId = "", schedule = [], criteria = [] } = {}) {
+    const project = this._findProject(projectId);
+    if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
+    if (!Array.isArray(schedule) || !schedule.length) {
+      return { ok: false, reason: "Run a brief breakdown first to generate a phase schedule." };
+    }
+
+    if (Array.isArray(criteria) && criteria.length) {
+      const mapping = [
+        { key: "tech", pattern: /tech/i },
+        { key: "design", pattern: /design|ux/i },
+        { key: "impact", pattern: /impact/i },
+        { key: "idea", pattern: /idea|origin|innov/i },
+      ];
+      for (const crit of criteria) {
+        const w = Number(crit?.weight);
+        if (!Number.isFinite(w) || w < 1 || w > 100) continue;
+        const mapEntry = mapping.find((m) => m.pattern.test(String(crit?.name || "")));
+        if (!mapEntry) continue;
+        const target = project.rubric.find((r) => r.key === mapEntry.key);
+        if (target) target.weight = Math.round(w);
+      }
+    }
+
+    const defaultOwner = project.members[0]?.name || "Unassigned";
+    const tasksAdded = [];
+    for (const step of schedule) {
+      const phase = String(step?.phase || "").trim();
+      const title = String(step?.output || "").trim();
+      const due = String(step?.suggestedDue || "").trim();
+      if (!PHASES.includes(phase) || !title || !ISO_DATE_RE.test(due)) continue;
+      const exists = project.tasks.some(
+        (t) => t.phase === phase && t.title.toLowerCase() === title.toLowerCase(),
+      );
+      if (exists) continue;
+      const task = {
+        id: this._nextId("t"),
+        phase,
+        title,
+        owner: defaultOwner,
+        due,
+        status: "todo",
+      };
+      project.tasks.push(task);
+      tasksAdded.push(deepClone(task));
+    }
+
+    if (!tasksAdded.length) {
+      return { ok: false, reason: "All suggested phase tasks already exist on this project board." };
+    }
+    project.version += 1;
+    this.onChange();
+    return {
+      ok: true,
+      addedCount: tasksAdded.length,
+      tasksAdded,
+      version: project.version,
+      projectId: project.id,
+    };
+  }
+
+  deleteMilestoneTask({ projectId = "", taskId = "" } = {}) {
+    const project = this._findProject(projectId);
+    if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
+    const idx = project.tasks.findIndex((t) => t.id === taskId);
+    if (idx < 0) return { ok: false, reason: `Task "${taskId}" was not found in ${project.name}.` };
+    const [removed] = project.tasks.splice(idx, 1);
+    project.version += 1;
+    this.onChange();
+    return { ok: true, removedTask: deepClone(removed), version: project.version, projectId: project.id };
+  }
+
+  updateRubricScore({ projectId = "", key = "", selfScore } = {}) {
+    const project = this._findProject(projectId);
+    if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
+    const item = project.rubric.find((r) => r.key === key);
+    if (!item) return { ok: false, reason: `Rubric dimension "${key}" not found.` };
+    const num = Number(selfScore);
+    if (!Number.isFinite(num)) {
+      return { ok: false, reason: "Rubric self-score must be a number between 0 and 100." };
+    }
+    item.selfScore = Math.max(0, Math.min(100, Math.round(num)));
+    project.version += 1;
+    this.onChange();
+    return { ok: true, item: deepClone(item), version: project.version, projectId: project.id };
   }
 
   analyzeBrief({ projectId = "", briefText = "", deadline = "" } = {}) {

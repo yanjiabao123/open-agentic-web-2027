@@ -35,7 +35,7 @@ export const CLAIM_AUDIT_RULES = Object.freeze([
   {
     id: "revenue_claim",
     label: "Unverified revenue or funding claim",
-    pattern: /\b(\$\s*\d+[\d,]*\s*(mrr|arr|revenue|raised)|profitable\s+startup)\b/i,
+    pattern: /(\$\s*\d[\d,]*(?:\.\d+)?\s*(?:k|m|b)?\s*(?:mrr|arr|revenue|raised)\b|\bprofitable\s+startup\b)/i,
     suggestion: "Remove unverified commercial metrics; focus on the working demo and cost model.",
   },
   {
@@ -116,11 +116,11 @@ export function buildInitialSampleState(today = "2026-12-29") {
           { id: "t6", phase: "Pitch", title: "Rehearse judging Q&A with evidence", owner: "Alex (Sample)", due: "2027-01-10", status: "todo" },
         ],
         materials: [
-          { key: "live_url", name: "Public HTTPS site URL with CORS", checked: false, evidence: "Pending Cloudflare Pages deployment" },
+          { key: "live_url", name: "Public HTTPS site URL with CORS", checked: true, evidence: "https://competemesh.pages.dev/ (Sample item)" },
           { key: "manifest", name: "agent-manifest.json & .network.json", checked: true, evidence: "Built from competemesh.hocon (local)" },
           { key: "repo", name: "MIT open-source repository", checked: true, evidence: "LICENSE added at repository root" },
-          { key: "video", name: "<2 min human-voice YouTube demo", checked: false, evidence: "Script pending; no AI narration allowed" },
-          { key: "screenshots", name: "16:9 product screenshots", checked: false, evidence: "Capture after UI polish" },
+          { key: "video", name: "<2 min human-voice YouTube demo", checked: false, evidence: "Human-voice narration pending final recording" },
+          { key: "screenshots", name: "16:9 product screenshots", checked: true, evidence: "1440x810 16:9 captures (Sample item)" },
           { key: "disclosure", name: "Honest New & Existing disclosure", checked: true, evidence: "States Saiyou prototype upgrade clearly" },
         ],
         qaLog: [],
