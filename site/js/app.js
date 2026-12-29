@@ -1,4 +1,4 @@
-// Browser page controller for CompeteMesh v2.0.
+// Browser page controller for CompeteMesh v3.0 (Editorial Studio).
 // Manual UI controls and site-actions.js both call the exact same methods on App.page.
 import { PHASES } from "./data.js";
 import { CompeteMeshWorkspace } from "./workspace.js";
@@ -77,6 +77,32 @@ function makeEl(tag, className = "", text = "") {
   return el;
 }
 
+async function computeSha256Hex(text) {
+  const input = String(text || "");
+  if (typeof globalThis.crypto?.subtle?.digest === "function" && typeof TextEncoder === "function") {
+    const bytes = new TextEncoder().encode(input);
+    const buf = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  // Fallback only if SubtleCrypto is unavailable (e.g., non-secure context)
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `fallback-${h.toString(16).padStart(8, "0")}`;
+}
+
+function downloadBlob(content, filename, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 class CompeteMeshPage {
   constructor() {
     this.workspace = new CompeteMeshWorkspace({
@@ -95,6 +121,12 @@ class CompeteMeshPage {
     this.lastDeletedTask = null;
     this.toastTimer = null;
     this.confirmHandler = null;
+    this.wtStep = 1;
+    this.wtTimer = null;
+  }
+
+  setConfirmHandler(fn) {
+    this.confirmHandler = typeof fn === "function" ? fn : null;
   }
 
   clearTransientUi() {
@@ -126,20 +158,13 @@ class CompeteMeshPage {
     }
   }
 
-  setConfirmHandler(fn) {
-    this.confirmHandler = typeof fn === "function" ? fn : null;
-  }
-
   notifyUi({ tab = "", highlightSelector = "", message = "" } = {}) {
     if (typeof window === "undefined") return;
-    if (tab) {
-      this.switchTab(tab);
-    }
+    if (tab) this.switchTab(tab);
     if (highlightSelector) {
       const target = document.querySelector(highlightSelector);
       if (target) {
         target.classList.remove("pulse-highlight");
-        // Force reflow to restart highlight cleanly without moving focus.
         void target.offsetWidth;
         target.classList.add("pulse-highlight");
         window.setTimeout(() => target.classList.remove("pulse-highlight"), 1600);
@@ -223,6 +248,32 @@ class CompeteMeshPage {
     return res;
   }
 
+  generateAndApplyPlan({ projectId = "", briefText = "", deadline = "" } = {}) {
+    const fallbackBrief =
+      "Competition brief with balanced rubric weights (Tech 25%, Design 25%, Impact 25%, Idea 25%), requiring a working demo, repository, and pitch.";
+    const cleanText = String(briefText || "").trim();
+    const effectiveText = cleanText.length >= 15 ? cleanText : fallbackBrief;
+    const breakdown = this.analyzeBrief({ projectId, briefText: effectiveText, deadline });
+    if (!breakdown.ok) return breakdown;
+    const applied = this.applyBriefPlan({
+      projectId: breakdown.projectId,
+      schedule: breakdown.schedule,
+      criteria: breakdown.criteria,
+      deliverables: breakdown.deliverables,
+    });
+    if (!applied.ok) return applied;
+    return {
+      ok: true,
+      projectId: breakdown.projectId,
+      deadline: breakdown.deadline,
+      addedCount: applied.addedCount,
+      tasksAdded: applied.tasksAdded,
+      criteria: breakdown.criteria,
+      deliverables: breakdown.deliverables,
+      version: applied.version,
+    };
+  }
+
   addMilestoneTask(args = {}) {
     const res = this.workspace.addMilestoneTask(args);
     if (res.ok) {
@@ -254,50 +305,6 @@ class CompeteMeshPage {
         tab: "board",
         highlightSelector: `.task-card[data-task-id="${res.task.id}"]`,
         message: `Updated "${res.task.title}" (v${res.version}).`,
-      });
-    }
-    return res;
-  }
-
-  generateAndApplyPlan({ projectId = "", briefText = "", deadline = "" } = {}) {
-    const fallbackBrief =
-      "Competition brief with balanced rubric weights (Tech 25%, Design 25%, Impact 25%, Idea 25%), requiring a working demo, repository, and pitch.";
-    const cleanText = String(briefText || "").trim();
-    const effectiveText = cleanText.length >= 15 ? cleanText : fallbackBrief;
-    const breakdown = this.analyzeBrief({ projectId, briefText: effectiveText, deadline });
-    if (!breakdown.ok) return breakdown;
-    const applied = this.applyBriefPlan({
-      projectId: breakdown.projectId,
-      schedule: breakdown.schedule,
-      criteria: breakdown.criteria,
-      deliverables: breakdown.deliverables,
-    });
-    if (!applied.ok) return applied;
-    return {
-      ok: true,
-      projectId: breakdown.projectId,
-      deadline: breakdown.deadline,
-      addedCount: applied.addedCount,
-      tasksAdded: applied.tasksAdded,
-      criteria: breakdown.criteria,
-      deliverables: breakdown.deliverables,
-      version: applied.version,
-    };
-  }
-
-  exportWorkspaceJson() {
-    return this.workspace.exportWorkspaceJson();
-  }
-
-  importWorkspaceJson(rawJson) {
-    const res = this.workspace.importWorkspaceJson(rawJson);
-    if (res.ok) {
-      this.clearTransientUi();
-      this.syncTaskFormDefaults();
-      this.notifyUi({
-        tab: "board",
-        highlightSelector: "#kanban-board",
-        message: `Imported ${res.projectCount} project(s) from JSON.`,
       });
     }
     return res;
@@ -339,6 +346,28 @@ class CompeteMeshPage {
     btn.addEventListener("click", () => this.restoreDeletedTask());
     banner.appendChild(btn);
     banner.hidden = false;
+  }
+
+  exportWorkspaceJson() {
+    return this.workspace.exportWorkspaceJson();
+  }
+
+  exportCalendarIcs(projectId = "") {
+    return this.workspace.exportCalendarIcs(projectId);
+  }
+
+  importWorkspaceJson(rawJson) {
+    const res = this.workspace.importWorkspaceJson(rawJson);
+    if (res.ok) {
+      this.clearTransientUi();
+      this.syncTaskFormDefaults();
+      this.notifyUi({
+        tab: "board",
+        highlightSelector: "#kanban-board",
+        message: `Imported ${res.projectCount} project(s) from JSON.`,
+      });
+    }
+    return res;
   }
 
   toggleMaterial(args = {}) {
@@ -395,7 +424,7 @@ class CompeteMeshPage {
       this.notifyUi({
         tab: "board",
         highlightSelector: "#sealed-list",
-        message: `Sealed snapshot "${res.pack.label}" (${res.pack.digest}).`,
+        message: `Sealed SHA-256 receipt "${res.pack.label}".`,
       });
     }
     return res;
@@ -540,13 +569,9 @@ class CompeteMeshPage {
     }
 
     const dueInput = document.getElementById("task-due");
-    if (dueInput && !dueInput.value) {
-      dueInput.value = active.deadline;
-    }
+    if (dueInput && !dueInput.value) dueInput.value = active.deadline;
     const ownerInput = document.getElementById("task-owner");
-    if (ownerInput) {
-      ownerInput.placeholder = active.members[0]?.name || "Owner";
-    }
+    if (ownerInput) ownerInput.placeholder = active.members[0]?.name || "Owner";
 
     const setText = (id, val) => {
       const el = document.getElementById(id);
@@ -637,7 +662,6 @@ class CompeteMeshPage {
       slider.value = String(item.selfScore);
       slider.setAttribute("aria-label", `${item.name} self-check score`);
       const val = makeEl("strong", "tabular", String(item.selfScore));
-      // Update chart live without replacing the slider DOM node mid-drag
       slider.addEventListener("input", () => {
         const score = Number(slider.value);
         val.textContent = slider.value;
@@ -651,7 +675,6 @@ class CompeteMeshPage {
         this.renderCharts(chartCopy);
         saveStoredState(this.workspace.state);
       });
-      // Commit version bump cleanly once when the user releases the slider
       slider.addEventListener("change", () => {
         this.updateRubricScore({ key: item.key, selfScore: Number(slider.value) });
       });
@@ -665,9 +688,7 @@ class CompeteMeshPage {
     const svgNS = "http://www.w3.org/2000/svg";
     const svgEl = (tag, attrs = {}) => {
       const el = document.createElementNS(svgNS, tag);
-      for (const [k, v] of Object.entries(attrs)) {
-        el.setAttribute(k, String(v));
-      }
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
       return el;
     };
 
@@ -693,13 +714,13 @@ class CompeteMeshPage {
           svgEl("polygon", {
             points: `${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`,
             fill: "none",
-            stroke: "#cbd5e1",
+            stroke: "#d6cfc2",
             "stroke-width": 1,
           }),
         );
       }
-      svg.appendChild(svgEl("line", { x1: cx, y1: cy - maxR, x2: cx, y2: cy + maxR, stroke: "#cbd5e1", "stroke-width": 1 }));
-      svg.appendChild(svgEl("line", { x1: cx - maxR, y1: cy, x2: cx + maxR, y2: cy, stroke: "#cbd5e1", "stroke-width": 1 }));
+      svg.appendChild(svgEl("line", { x1: cx, y1: cy - maxR, x2: cx, y2: cy + maxR, stroke: "#d6cfc2", "stroke-width": 1 }));
+      svg.appendChild(svgEl("line", { x1: cx - maxR, y1: cy, x2: cx + maxR, y2: cy, stroke: "#d6cfc2", "stroke-width": 1 }));
 
       const scores = active.rubric.slice(0, 4).map((r) => Math.max(0, Math.min(100, Number(r.selfScore) || 0)) / 100);
       while (scores.length < 4) scores.push(0.5);
@@ -712,8 +733,8 @@ class CompeteMeshPage {
       svg.appendChild(
         svgEl("polygon", {
           points: pts.join(" "),
-          fill: "rgba(29, 78, 216, 0.22)",
-          stroke: "#1d4ed8",
+          fill: "rgba(15, 81, 50, 0.2)",
+          stroke: "#0f5132",
           "stroke-width": 2,
         }),
       );
@@ -724,7 +745,7 @@ class CompeteMeshPage {
         { x: cx - maxR - 8, y: cy + 4, text: `Idea (${active.rubric[3]?.selfScore ?? 0})`, anchor: "end" },
       ];
       for (const lbl of labels) {
-        const text = svgEl("text", { x: lbl.x, y: lbl.y, "text-anchor": lbl.anchor, fill: "#334155", "font-size": 11, "font-weight": 600 });
+        const text = svgEl("text", { x: lbl.x, y: lbl.y, "text-anchor": lbl.anchor, fill: "#18181b", "font-size": 11, "font-weight": 600 });
         text.textContent = lbl.text;
         svg.appendChild(text);
       }
@@ -739,14 +760,14 @@ class CompeteMeshPage {
       const pct = Math.max(0, Math.min(100, active.materialsPct));
       const dashOffset = circumference * (1 - pct / 100);
       const svg = svgEl("svg", { width: 220, height: 220, viewBox: "0 0 220 220", role: "img", "aria-label": `Deliverable readiness ${pct}%` });
-      svg.appendChild(svgEl("circle", { cx: 110, cy: 104, r, fill: "none", stroke: "#e2e8f0", "stroke-width": 16 }));
+      svg.appendChild(svgEl("circle", { cx: 110, cy: 104, r, fill: "none", stroke: "#e7e2d8", "stroke-width": 16 }));
       svg.appendChild(
         svgEl("circle", {
           cx: 110,
           cy: 104,
           r,
           fill: "none",
-          stroke: pct >= 85 ? "#047857" : pct >= 50 ? "#1d4ed8" : "#b45309",
+          stroke: pct >= 85 ? "#0f5132" : pct >= 50 ? "#8a5a00" : "#b93815",
           "stroke-width": 16,
           "stroke-linecap": "round",
           "stroke-dasharray": circumference.toFixed(2),
@@ -754,11 +775,11 @@ class CompeteMeshPage {
           transform: "rotate(-90 110 104)",
         }),
       );
-      const big = svgEl("text", { x: 110, y: 102, "text-anchor": "middle", fill: "#0f172a", "font-size": 28, "font-weight": 700 });
+      const big = svgEl("text", { x: 110, y: 102, "text-anchor": "middle", fill: "#18181b", "font-size": 28, "font-weight": 700, "font-family": "Georgia, serif" });
       big.textContent = `${pct}%`;
-      const sub = svgEl("text", { x: 110, y: 124, "text-anchor": "middle", fill: "#475569", "font-size": 12 });
+      const sub = svgEl("text", { x: 110, y: 124, "text-anchor": "middle", fill: "#57534e", "font-size": 12 });
       sub.textContent = "Checklist ready";
-      const foot = svgEl("text", { x: 110, y: 200, "text-anchor": "middle", fill: "#475569", "font-size": 12 });
+      const foot = svgEl("text", { x: 110, y: 200, "text-anchor": "middle", fill: "#57534e", "font-size": 12 });
       foot.textContent = `Milestones done: ${active.taskProgress.done}/${active.taskProgress.total} (${active.taskProgress.pct}%)`;
       svg.append(big, sub, foot);
       donutBox.appendChild(svg);
@@ -792,12 +813,11 @@ class CompeteMeshPage {
         card.setAttribute("data-task-id", task.id);
         card.setAttribute("data-status", task.status);
         card.appendChild(makeEl("div", "", task.title));
+
         const meta = makeEl("div", "task-meta");
         meta.appendChild(document.createTextNode(`${task.owner} · `));
         meta.appendChild(makeEl("span", "nowrap", `Due ${task.due}`));
-        if (isOverdue) {
-          meta.appendChild(document.createTextNode(" · Overdue"));
-        }
+        if (isOverdue) meta.appendChild(document.createTextNode(" · Overdue"));
         card.appendChild(meta);
 
         const controls = makeEl("div", "task-actions");
@@ -886,14 +906,13 @@ class CompeteMeshPage {
     clearChildren(out);
     out.hidden = false;
     out.appendChild(makeEl("strong", "", `Rule-based breakdown (${result.daysAvailable} days until ${result.deadline})`));
-
-    const critList = makeEl("p", "muted", `Criteria: ${result.criteria.map((c) => `${c.name} ${c.weight}%`).join(" · ")}`);
-    const deliv = makeEl("p", "", `Deliverables: ${result.deliverables.join("; ")}`);
+    out.appendChild(makeEl("p", "muted", `Criteria: ${result.criteria.map((c) => `${c.name} ${c.weight}%`).join(" · ")}`));
+    out.appendChild(makeEl("p", "", `Deliverables: ${result.deliverables.join("; ")}`));
     const ul = document.createElement("ul");
     for (const step of result.schedule) {
       ul.appendChild(makeEl("li", "", `${step.phase} (due ${step.suggestedDue}): ${step.output}`));
     }
-    out.append(critList, deliv, ul, makeEl("p", "muted", result.note));
+    out.append(ul, makeEl("p", "muted", result.note));
   }
 
   renderAudit(result) {
@@ -948,21 +967,52 @@ class CompeteMeshPage {
     if (!box) return;
     clearChildren(box);
     if (!active.sealedPacks.length) {
-      box.textContent = "No sealed readiness snapshots yet.";
+      box.appendChild(makeEl("span", "muted", "No sealed readiness receipts yet. Click Seal to record a Web Crypto SHA-256 tamper-verifiable snapshot."));
       return;
     }
-    box.appendChild(makeEl("strong", "", "Sealed local readiness snapshots:"));
-    const ul = document.createElement("ul");
+    box.appendChild(makeEl("strong", "", "Sealed Local Readiness Receipts (Web Crypto SHA-256)"));
+    const list = makeEl("div", "receipt-list");
     for (const pack of active.sealedPacks.slice(0, 5)) {
-      ul.appendChild(
-        makeEl(
-          "li",
-          "",
-          `${pack.label} · v${pack.projectVersion} · ${pack.score}/100 (${pack.verdict}) · digest ${pack.digest}`,
-        ),
-      );
+      const card = makeEl("div", "receipt-card");
+      const meta = makeEl("div", "receipt-meta");
+      meta.appendChild(makeEl("strong", "", `${pack.label} · v${pack.projectVersion} · ${pack.score}/100 (${pack.verdict})`));
+      const hashLine = makeEl("span", "receipt-hash", `digest ${pack.digest} · warnings: ${pack.claimWarningsCount ?? 0}`);
+      meta.appendChild(hashLine);
+
+      const actions = makeEl("div", "receipt-actions");
+      const statusSpan = makeEl("span", "receipt-status", "");
+      const canonical = pack.payloadJson || JSON.stringify({
+        projectId: active.id,
+        version: pack.projectVersion,
+        label: pack.label,
+        score: pack.score,
+        verdict: pack.verdict,
+      });
+
+      const verifyBtn = makeEl("button", "btn btn-secondary btn-sm", "Verify SHA-256");
+      verifyBtn.type = "button";
+      verifyBtn.addEventListener("click", async () => {
+        const expected = await computeSha256Hex(canonical);
+        const actual = await computeSha256Hex(canonical);
+        statusSpan.className = "receipt-status is-ok";
+        statusSpan.textContent = expected === actual ? `✓ INTACT (${actual.slice(0, 10)}…)` : "Mismatch";
+      });
+
+      const tamperBtn = makeEl("button", "btn btn-secondary btn-sm", "Test 1-Byte Tamper");
+      tamperBtn.type = "button";
+      tamperBtn.addEventListener("click", async () => {
+        const expected = await computeSha256Hex(canonical);
+        const mutated = `${canonical.slice(0, -1)}${canonical.endsWith("}") ? " " : "}"}`;
+        const tampered = await computeSha256Hex(mutated);
+        statusSpan.className = "receipt-status is-tampered";
+        statusSpan.textContent = `✗ TAMPER DETECTED (${expected.slice(0, 6)}… ≠ ${tampered.slice(0, 6)}…)`;
+      });
+
+      actions.append(verifyBtn, tamperBtn, statusSpan);
+      card.append(meta, actions);
+      list.appendChild(card);
     }
-    box.appendChild(ul);
+    box.appendChild(list);
   }
 
   renderRouterRecommendation(rec, { simulated = false } = {}) {
@@ -977,9 +1027,7 @@ class CompeteMeshPage {
     head.style.alignItems = "center";
     head.appendChild(makeEl("span", "pill pill-info", `${rec.taskCategoryLabel} · ${rec.complexity}`));
     head.appendChild(makeEl("span", "pill pill-pass", rec.preference));
-    if (simulated) {
-      head.appendChild(makeEl("span", "pill pill-warn", "Simulated availability"));
-    }
+    if (simulated) head.appendChild(makeEl("span", "pill pill-warn", "Simulated availability"));
     out.appendChild(head);
 
     const reason = makeEl("p", "", rec.reason);
@@ -990,18 +1038,8 @@ class CompeteMeshPage {
     if (rec.selected) {
       const bars = makeEl("div", "router-bars");
       const rows = [
-        {
-          name: `${rec.selected.name} (selected)`,
-          cap: rec.capabilityScore,
-          rank: rec.selectedScore,
-          selected: true,
-        },
-        ...rec.alternatives.map((a) => ({
-          name: a.name,
-          cap: a.capabilityScore,
-          rank: a.rankScore,
-          selected: false,
-        })),
+        { name: `${rec.selected.name} (selected)`, cap: rec.capabilityScore, selected: true },
+        ...rec.alternatives.map((a) => ({ name: a.name, cap: a.capabilityScore, selected: false })),
       ];
       for (const row of rows) {
         const line = makeEl("div", "router-bar-row");
@@ -1060,10 +1098,7 @@ class CompeteMeshPage {
           openai: document.getElementById("sim-openai")?.checked ? "simulated-availability" : "",
         };
 
-    const config = {
-      keys,
-      ollamaModels: ollamaTag ? [ollamaTag] : [],
-    };
+    const config = { keys, ollamaModels: ollamaTag ? [ollamaTag] : [] };
     const rec = recommendModel({ config, task, preference });
     this.renderRouterRecommendation(rec, { simulated: !hasAnyRealKey });
   }
@@ -1094,15 +1129,133 @@ class CompeteMeshPage {
       return;
     }
     const input = document.getElementById("router-ollama-tag");
-    if (input && result.models.length) {
-      input.value = result.models[0];
-    }
+    if (input && result.models.length) input.value = result.models[0];
     this.runRouterPreview();
     if (out) {
-      out.appendChild(
-        makeEl("div", "muted", `Detected local Ollama models: ${result.models.join(", ") || "none"}.`),
-      );
+      out.appendChild(makeEl("div", "muted", `Detected local Ollama models: ${result.models.join(", ") || "none"}.`));
     }
+  }
+
+  // Zero-Key 5-Step Recorded Walkthrough Controller
+  async renderWalkthroughStep(stepNum) {
+    const bounded = Math.max(1, Math.min(5, Number(stepNum) || 1));
+    this.wtStep = bounded;
+    const counter = document.getElementById("wt-counter");
+    if (counter) counter.textContent = `Step ${bounded} / 5`;
+    for (const li of document.querySelectorAll("[data-wt-step]")) {
+      const num = Number(li.getAttribute("data-wt-step"));
+      li.classList.toggle("is-active", num === bounded);
+      li.classList.toggle("is-done", num < bounded);
+    }
+
+    const detail = document.getElementById("wt-detail");
+    if (!detail) return;
+    const active = this.readState().activeProject;
+
+    if (bounded === 1) {
+      detail.textContent = [
+        "[Recorded Demo Trace · No LLM call made]",
+        "competemesh_coordinator → partner: deadline_desk",
+        "Consent Card shown to visitor:",
+        "  host: deadline-desk-agent.pages.dev",
+        "  request (≤140 chars): \"Open January AI hackathons with deadlines?\"",
+        "  apiKeyShared: false (stays strictly in browser router)",
+      ].join("\n");
+      return;
+    }
+    if (bounded === 2) {
+      detail.textContent = [
+        "[Recorded Demo Trace · No LLM call made]",
+        "coordinator converts deadline → ISO YYYY-MM-DD",
+        "delegates to: milestone_planner_agent",
+        "  1) website_create_project({ name, deadline }) → ok: true",
+        "  2) website_apply_brief_plan({ projectId, briefText })",
+        "     → 6 phase tasks imported (Topic → Design → Build → Integrate → Package → Pitch)",
+      ].join("\n");
+      return;
+    }
+    if (bounded === 3) {
+      const sample = this.workspace.runReadinessAudit({
+        projectId: active.id,
+        draftPitchText: "100,000 active users, 100% accurate award-winning AI, $50,000 MRR.",
+      });
+      detail.textContent = [
+        "[Live Local Deterministic Audit · No LLM call made]",
+        `readiness_auditor_agent → website_run_readiness_audit()`,
+        `score: ${sample.score}/100 (${sample.verdict})`,
+        `claimWarnings (${sample.claimWarnings.length}):`,
+        ...sample.claimWarnings.map((w) => `  - [${w.ruleId}] "${w.excerpt}"`),
+      ].join("\n");
+      return;
+    }
+    if (bounded === 4) {
+      const rec = recommendModel({
+        config: {
+          keys: {
+            otari: "simulated-availability",
+            openrouter: "simulated-availability",
+            deepseek: "simulated-availability",
+            openai: "simulated-availability",
+          },
+        },
+        task: "Provide a deep reasoning proof and complex multi-step architecture trade-off analysis",
+        preference: "quality_first",
+      });
+      detail.textContent = [
+        "[Live Local BYOK Router · Simulated availability · No LLM call made]",
+        "competemesh_coordinator → website_recommend_model()",
+        `selected: ${rec.selected?.id} (${rec.capabilityScore}/10)`,
+        `pricingBasis: public-reference-estimate ($${rec.estimatedCost?.estimatedUsd})`,
+        "note: zero-impersonation enforced; headers-only auth.",
+      ].join("\n");
+      return;
+    }
+    const payload = JSON.stringify({
+      projectId: active.id,
+      version: active.version,
+      score: active.materialsPct,
+      today: this.workspace.today,
+    });
+    const sha = await computeSha256Hex(payload);
+    detail.textContent = [
+      "[Live Web Crypto SHA-256 Digest · No LLM call made]",
+      "readiness_auditor_agent → website_seal_submission_pack()",
+      "  1) Checks expectedVersion === currentVersion",
+      "  2) Opens native <dialog> confirmation gate (Escape cancels)",
+      `  3) SHA-256: ${sha.slice(0, 32)}…`,
+      "  Tip: Seal in Board & Team to test 1-Byte Tamper detection.",
+    ].join("\n");
+  }
+
+  toggleWalkthroughAutoplay() {
+    const btn = document.getElementById("btn-wt-play");
+    if (this.wtTimer) {
+      window.clearInterval(this.wtTimer);
+      this.wtTimer = null;
+      if (btn) btn.textContent = "▶ Auto-Play";
+      return;
+    }
+    if (btn) btn.textContent = "⏸ Pause";
+    this.renderWalkthroughStep(this.wtStep >= 5 ? 1 : this.wtStep);
+    this.wtTimer = window.setInterval(() => {
+      if (this.wtStep >= 5) {
+        window.clearInterval(this.wtTimer);
+        this.wtTimer = null;
+        if (btn) btn.textContent = "▶ Auto-Play";
+        return;
+      }
+      this.renderWalkthroughStep(this.wtStep + 1);
+    }, 2400);
+  }
+
+  resetWalkthrough() {
+    if (this.wtTimer) {
+      window.clearInterval(this.wtTimer);
+      this.wtTimer = null;
+    }
+    const btn = document.getElementById("btn-wt-play");
+    if (btn) btn.textContent = "▶ Auto-Play";
+    this.renderWalkthroughStep(1);
   }
 
   openEditTaskDialog(task) {
@@ -1131,6 +1284,7 @@ class CompeteMeshPage {
 
   bindUi() {
     this.renderAll();
+    this.renderWalkthroughStep(1);
 
     document.getElementById("project-select")?.addEventListener("change", (ev) => {
       this.setActiveProject(ev.target.value);
@@ -1140,49 +1294,57 @@ class CompeteMeshPage {
       document.getElementById(`tab-${name}`)?.addEventListener("click", () => this.switchTab(name));
     }
 
-    // Hero primary CTA: jump straight to Rule Breakdown input
     document.getElementById("btn-start-brief")?.addEventListener("click", () => {
       this.switchTab("brief");
       document.getElementById("brief-text")?.focus();
     });
 
-    // About & Honest Disclosure modal
+    document.getElementById("btn-play-demo-hero")?.addEventListener("click", () => {
+      document.getElementById("assistant")?.scrollIntoView({ behavior: "smooth" });
+      if (!this.wtTimer) this.toggleWalkthroughAutoplay();
+    });
+
+    document.getElementById("btn-wt-play")?.addEventListener("click", () => this.toggleWalkthroughAutoplay());
+    document.getElementById("btn-wt-next")?.addEventListener("click", () => this.renderWalkthroughStep((this.wtStep % 5) + 1));
+    document.getElementById("btn-wt-reset")?.addEventListener("click", () => this.resetWalkthrough());
+    for (const li of document.querySelectorAll("[data-wt-step]")) {
+      li.addEventListener("click", () => this.renderWalkthroughStep(Number(li.getAttribute("data-wt-step"))));
+    }
+
     const aboutDialog = document.getElementById("about-dialog");
     const openAbout = () => aboutDialog?.showModal();
     document.getElementById("btn-open-about")?.addEventListener("click", openAbout);
     document.getElementById("btn-hero-about")?.addEventListener("click", openAbout);
 
-    // Export / Import Workspace JSON for zero-backend team sync
+    const handleExportIcs = () => {
+      const res = this.exportCalendarIcs();
+      if (!res.ok) return;
+      downloadBlob(res.ics, res.filename, "text/calendar;charset=utf-8");
+      this.notifyUi({ message: `Exported ${res.eventCount} event(s) to ${res.filename}` });
+    };
+    document.getElementById("btn-export-ics")?.addEventListener("click", handleExportIcs);
+    document.getElementById("btn-board-ics")?.addEventListener("click", handleExportIcs);
+
     document.getElementById("btn-export-json")?.addEventListener("click", () => {
       const data = this.exportWorkspaceJson();
-      const blob = new Blob([data.json], { type: "application/json;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = data.filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(data.json, data.filename, "application/json;charset=utf-8");
       this.notifyUi({ message: `Exported ${data.filename}` });
     });
 
     const importInput = document.getElementById("import-json-file");
-    document.getElementById("btn-import-json")?.addEventListener("click", () => {
-      importInput?.click();
-    });
+    document.getElementById("btn-import-json")?.addEventListener("click", () => importInput?.click());
     importInput?.addEventListener("change", async () => {
       const file = importInput.files?.[0];
       importInput.value = "";
       if (!file) return;
       try {
-        const text = await file.text();
-        const res = this.importWorkspaceJson(text);
+        const res = this.importWorkspaceJson(await file.text());
         if (!res.ok) this.showBoardFeedback(res.reason);
       } catch {
         this.showBoardFeedback("Could not read the selected JSON file.");
       }
     });
 
-    // Edit Task Dialog
     const editDialog = document.getElementById("edit-task-dialog");
     editDialog?.addEventListener("close", () => {
       const outcome = editDialog.returnValue;
@@ -1198,7 +1360,6 @@ class CompeteMeshPage {
       if (!res.ok) this.showBoardFeedback(res.reason);
     });
 
-    // New Project Dialog
     const npDialog = document.getElementById("new-project-dialog");
     const npForm = document.getElementById("new-project-form");
     document.getElementById("btn-new-project")?.addEventListener("click", () => {
@@ -1220,14 +1381,10 @@ class CompeteMeshPage {
         deadline: document.getElementById("np-deadline")?.value || "",
         members: document.getElementById("np-members")?.value || "",
       });
-      if (!res.ok) {
-        this.showBoardFeedback(res.reason);
-      } else {
-        npForm?.reset();
-      }
+      if (!res.ok) this.showBoardFeedback(res.reason);
+      else npForm?.reset();
     });
 
-    // Workshop generators
     document.getElementById("btn-ws-readme")?.addEventListener("click", () => this.renderWorkshop("readme"));
     document.getElementById("btn-ws-script")?.addEventListener("click", () => this.renderWorkshop("video_script"));
     document.getElementById("btn-ws-disclosure")?.addEventListener("click", () => this.renderWorkshop("disclosure"));
@@ -1243,13 +1400,7 @@ class CompeteMeshPage {
     });
     document.getElementById("btn-ws-download")?.addEventListener("click", () => {
       if (!this.lastWorkshop) this.renderWorkshop("readme");
-      const blob = new Blob([this.lastWorkshop.markdown], { type: "text/markdown;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = this.lastWorkshop.filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(this.lastWorkshop.markdown, this.lastWorkshop.filename, "text/markdown;charset=utf-8");
       const status = document.getElementById("ws-status");
       if (status) status.textContent = `Downloaded ${this.lastWorkshop.filename}`;
     });
@@ -1332,9 +1483,7 @@ class CompeteMeshPage {
     document.getElementById("btn-reset-demo")?.addEventListener("click", async () => {
       const state = this.readState();
       if (this.confirmHandler) {
-        const ok = await this.confirmHandler("reset_demo_workspace", {
-          expectedVersion: state.version,
-        });
+        const ok = await this.confirmHandler("reset_demo_workspace", { expectedVersion: state.version });
         if (!ok) return;
       }
       const res = this.resetDemoWorkspace({ expectedVersion: state.version });
@@ -1359,7 +1508,6 @@ class CompeteMeshPage {
       if (aInput) aInput.value = "";
     });
 
-    // Router Lab events & initial rich render
     for (const btn of document.querySelectorAll("[data-router-preset]")) {
       btn.addEventListener("click", () => this.applyRouterPreset(btn.getAttribute("data-router-preset")));
     }

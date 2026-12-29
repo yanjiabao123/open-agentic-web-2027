@@ -403,6 +403,67 @@ export class CompeteMeshWorkspace {
     };
   }
 
+  exportCalendarIcs(projectId = "") {
+    const project = this._findProject(projectId) || this.state.projects[0];
+    if (!project) return { ok: false, reason: "No active project found." };
+
+    const esc = (text) =>
+      String(text || "")
+        .replace(/\\/g, "\\\\")
+        .replace(/;/g, "\\;")
+        .replace(/,/g, "\\,")
+        .replace(/\r?\n/g, "\\n");
+    const compactDate = (iso) => String(iso).replace(/-/g, "");
+    const nextDay = (iso) => compactDate(addDays(iso, 1));
+    const dtStamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+
+    const lines = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//CompeteMesh//Open Agentic Competition Workspace//EN",
+      "CALSCALE:GREGORIAN",
+      `X-WR-CALNAME:${esc(project.name)}`,
+    ];
+
+    let eventCount = 0;
+    if (isValidIsoDate(project.deadline)) {
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:${esc(project.id)}-deadline@competemesh.local`,
+        `DTSTAMP:${dtStamp}`,
+        `DTSTART;VALUE=DATE:${compactDate(project.deadline)}`,
+        `DTEND;VALUE=DATE:${nextDay(project.deadline)}`,
+        `SUMMARY:${esc(`[DEADLINE] ${project.name}`)}`,
+        `DESCRIPTION:${esc(`Final submission deadline (${project.track}). Exported locally from CompeteMesh.`)}`,
+        "END:VEVENT",
+      );
+      eventCount += 1;
+    }
+
+    for (const task of project.tasks) {
+      if (task.status === "done" || !isValidIsoDate(task.due)) continue;
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:${esc(project.id)}-${esc(task.id)}@competemesh.local`,
+        `DTSTAMP:${dtStamp}`,
+        `DTSTART;VALUE=DATE:${compactDate(task.due)}`,
+        `DTEND;VALUE=DATE:${nextDay(task.due)}`,
+        `SUMMARY:${esc(`[${task.phase}] ${task.title}`)}`,
+        `DESCRIPTION:${esc(`Owner: ${task.owner} · Status: ${task.status} · Project: ${project.name}`)}`,
+        "END:VEVENT",
+      );
+      eventCount += 1;
+    }
+
+    lines.push("END:VCALENDAR");
+    return {
+      ok: true,
+      filename: `${project.id}-schedule.ics`,
+      eventCount,
+      ics: `${lines.join("\r\n")}\r\n`,
+    };
+  }
+
   importWorkspaceJson(rawJson) {
     let parsed;
     try {
@@ -870,13 +931,15 @@ export class CompeteMeshWorkspace {
       };
     }
     const audit = this.runReadinessAudit({ projectId: project.id, draftPitchText });
-    const digestPayload = JSON.stringify({
+    const payloadJson = JSON.stringify({
       projectId: project.id,
+      projectName: project.name,
       version: project.version,
       label: cleanLabel,
       score: audit.score,
       verdict: audit.verdict,
       claimWarningsCount: audit.claimWarnings.length,
+      today: this.today,
     });
     return {
       ok: true,
@@ -886,7 +949,8 @@ export class CompeteMeshWorkspace {
       verdict: audit.verdict,
       claimWarningsCount: audit.claimWarnings.length,
       summary: audit.summary,
-      digest: `cm-${deterministicHexDigest(digestPayload)}`,
+      payloadJson,
+      digest: `cm-${deterministicHexDigest(payloadJson)}`,
     };
   }
 
@@ -901,6 +965,7 @@ export class CompeteMeshWorkspace {
       score: check.score,
       verdict: check.verdict,
       claimWarningsCount: check.claimWarningsCount,
+      payloadJson: check.payloadJson,
       digest: check.digest,
       sealedAt: new Date().toISOString(),
     };

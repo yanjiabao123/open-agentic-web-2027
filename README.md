@@ -1,6 +1,6 @@
-# CompeteMesh v2.6
+# CompeteMesh v3.0 — Editorial Studio
 
-**CompeteMesh** is an English **Open Agentic Website** for hackathon and student competition teams, built for the **Open Agentic Web Challenge (Cognizant AI Lab)**. It pairs a **product-first split-pane workbench** with a sticky **5-agent Neuro SAN network** (chat box visible above the fold) running completely in the visitor's browser — zero backend, team JSON export/import sync, visitor-owned BYOK inference, **11 local `website_*` site actions** (including end-to-end `Deadline Desk` → `create_project` → `apply_brief_plan`), **3 read-only cross-origin bridge actions**, live agent-to-UI feedback, and a standalone open-source **BYOK Smart Model Router** package.
+**CompeteMesh** is an English **Open Agentic Website** for hackathon and student competition teams, built for the **Open Agentic Web Challenge (Cognizant AI Lab)**. Designed as a warm, spacious editorial studio (ivory canvas, deep pine green, serif typography, dark Privacy & Agent Boundary anchor card), it runs completely in the visitor's browser with zero backend, **`.ics` calendar export**, **team JSON export/import**, **Web Crypto SHA-256 tamper-verifiable receipts**, a **5-step Zero-Key Recorded Walkthrough**, visitor-owned BYOK inference, **11 local `website_*` site actions**, **3 read-only cross-origin bridge actions**, and a standalone open-source **BYOK Smart Model Router** package.
 
 > **Honest Origin & Data Disclosure**
 > - All preloaded projects, team members, tasks, rubric self-scores, and readiness snapshots are synthetic **Sample / Demo Data** stored only in browser memory or `localStorage`.
@@ -87,7 +87,7 @@ node <agentic-web>/skills/agentify-website/scripts/serve_site.mjs site --port 80
 node <agentic-web>/conformance/check_site.mjs http://127.0.0.1:8080/ --local-site --scripted-only
 ```
 
-Latest verified local results (2026-12-29, v2.6):
+Latest verified local results (2026-12-29, v3.0):
 - `tools/byok-smart-router`: **7/7 PASS**
 - `site/tests/competemesh.test.mjs`: **12/12 PASS** (coordinator call size: 10,694 / 16,000 chars)
 - `build_network.mjs --check`: exit **0**, zero errors, zero warnings

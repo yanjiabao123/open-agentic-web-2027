@@ -506,6 +506,24 @@ test("v2.6 judge audit regressions: relative dates, 100% parseWeight, custom aud
   const sanitizedImport = reloadedWs.importWorkspaceJson(JSON.stringify(dirtyExport));
   assert.equal(sanitizedImport.ok, true);
   assert.ok(reloadedWs.readState(dirtyExport.projects[0].id).activeProject.tasks.every((t) => t && t.title));
+
+  // 8. v3.0 .ics calendar export & canonical payloadJson on sealed packs
+  const ics = reloadedWs.exportCalendarIcs(custom.activeProjectId);
+  assert.equal(ics.ok, true);
+  assert.ok(ics.ics.includes("BEGIN:VCALENDAR"));
+  assert.ok(ics.ics.includes("DTSTART;VALUE=DATE:"));
+  assert.ok(ics.ics.includes("END:VCALENDAR"));
+  assert.ok(ics.eventCount >= 2);
+
+  const sealed = reloadedWs.sealSubmissionPack({
+    projectId: custom.activeProjectId,
+    label: "v3 SHA-256 Receipt",
+    expectedVersion: reloadedWs.readState(custom.activeProjectId).version,
+    draftPitchText: "Honest demo with no exaggerated claims.",
+  });
+  assert.equal(sealed.ok, true);
+  assert.equal(typeof sealed.pack.payloadJson, "string");
+  assert.ok(JSON.parse(sealed.pack.payloadJson).projectId === custom.activeProjectId);
 });
 
 test("partner action routes to runtime dialog and consent card manages focus", async () => {

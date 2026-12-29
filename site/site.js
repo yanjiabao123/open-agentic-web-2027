@@ -5,7 +5,7 @@ import { App } from "./js/app.js";
 
 export class AssistantMount {
   static GREETING =
-    "Welcome to CompeteMesh v2.6 (preloaded projects are Sample / Demo Data). Ask me to inspect deadlines, find a contest and build a board, audit pitch claims, recommend a BYOK model, or seal a snapshot.";
+    "Welcome to CompeteMesh v3.0 (preloaded projects are Sample / Demo Data). Ask me to inspect deadlines, find a contest and build a board, audit pitch claims, recommend a BYOK model, or seal a SHA-256 receipt.";
 
   static DIALOGS = {
     seal_submission_pack: {
