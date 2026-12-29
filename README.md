@@ -1,4 +1,4 @@
-# CompeteMesh v2.5
+# CompeteMesh v2.6
 
 **CompeteMesh** is an English **Open Agentic Website** for hackathon and student competition teams, built for the **Open Agentic Web Challenge (Cognizant AI Lab)**. It pairs a **product-first split-pane workbench** with a sticky **5-agent Neuro SAN network** (chat box visible above the fold) running completely in the visitor's browser — zero backend, team JSON export/import sync, visitor-owned BYOK inference, **11 local `website_*` site actions** (including end-to-end `Deadline Desk` → `create_project` → `apply_brief_plan`), **3 read-only cross-origin bridge actions**, live agent-to-UI feedback, and a standalone open-source **BYOK Smart Model Router** package.
 
@@ -87,9 +87,9 @@ node <agentic-web>/skills/agentify-website/scripts/serve_site.mjs site --port 80
 node <agentic-web>/conformance/check_site.mjs http://127.0.0.1:8080/ --local-site --scripted-only
 ```
 
-Latest verified local results (2026-12-29, v2.5):
-- `tools/byok-smart-router`: **6/6 PASS**
-- `site/tests/competemesh.test.mjs`: **11/11 PASS** (coordinator call size: 10,576 / 16,000 chars)
+Latest verified local results (2026-12-29, v2.6):
+- `tools/byok-smart-router`: **7/7 PASS**
+- `site/tests/competemesh.test.mjs`: **12/12 PASS** (coordinator call size: 10,694 / 16,000 chars)
 - `build_network.mjs --check`: exit **0**, zero errors, zero warnings
 - `conformance/check_site.mjs --local-site --scripted-only` (Chrome 159): **`Result: PASS`** (`N8` 15 refs, `N9`, `N10` with 11 actions, `P1`, `P3`, `P4`, `P5`, `P6` passed; expected `WARN` on `S2` for localhost HTTP; `P2` skipped under `--scripted-only`)
 

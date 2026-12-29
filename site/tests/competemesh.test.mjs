@@ -433,6 +433,81 @@ test("RACI cell updates and Workshop Markdown generation work accurately", () =>
   assert.equal(audit.claimWarnings.length, 4, "Should flag all 4 overstated claim categories including $50,000 MRR.");
 });
 
+test("v2.6 judge audit regressions: relative dates, 100% parseWeight, custom audit flag, seal pitch warnings, seq sync & JSON sanitization", async () => {
+  const { CompeteMeshWorkspace } = await import("../js/workspace.js");
+
+  // 1. Fresh sample workspace always has deadline in the future & 0 overdue tasks (even in Jan 2027+)
+  const janJudgeWs = new CompeteMeshWorkspace({ today: "2027-01-16" });
+  const janState = janJudgeWs.readState();
+  assert.ok(janState.activeProject.daysLeft > 0, "Sample deadline must stay ahead of judging date.");
+  assert.equal(janState.activeProject.overdueTasks.length, 0, "Fresh sample state must have 0 overdue tasks.");
+  const weightSum = janState.activeProject.rubric.reduce((s, r) => s + r.weight, 0);
+  assert.equal(weightSum, 100, "Default sample rubric weights must sum to 100.");
+
+  // 2. Shorthand parseWeight must match Design, Impact, Idea accurately (sum 100%, not 115%)
+  const parsed = janJudgeWs.analyzeBrief({
+    briefText: "Tech 40%, Design 20%, Impact 20%, Idea 20%. Requires demo video, slide deck, and GitHub repo.",
+  });
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(
+    parsed.criteria.map((c) => c.weight),
+    [40, 20, 20, 20],
+  );
+
+  // 3. Custom project audit must report isSampleData: false and reject invalid calendar dates
+  assert.equal(janJudgeWs.createProject({ name: "Bad Date", deadline: "2027-02-31" }).ok, false);
+  const custom = janJudgeWs.createProject({ name: "Real Hack", deadline: "2027-02-20", members: "Alice, Bob" });
+  assert.equal(custom.ok, true);
+  const customAudit = janJudgeWs.runReadinessAudit({ projectId: custom.activeProjectId });
+  assert.equal(customAudit.isSampleData, false);
+
+  // 4. checkSealSubmission reflects draftPitchText warnings
+  const sealCheck = janJudgeWs.checkSealSubmission({
+    projectId: custom.activeProjectId,
+    label: "With claims",
+    expectedVersion: custom.project.version,
+    draftPitchText: "100,000 active users and guaranteed to win with zero errors!",
+  });
+  assert.equal(sealCheck.ok, true);
+  assert.ok(sealCheck.claimWarningsCount >= 2);
+
+  // 5. Numeric gibberish in recordQaPractice must NOT score 10/10
+  const gibberish = janJudgeWs.recordQaPractice({
+    projectId: custom.activeProjectId,
+    dimension: "Tech",
+    question: "How does it work?",
+    answer: "http limit 1234567890123456789012345678901234567890",
+  });
+  assert.equal(gibberish.ok, true);
+  assert.ok(gibberish.entry.rubricScore <= 5, `Expected low score for gibberish, got ${gibberish.entry.rubricScore}`);
+
+  // 6. _syncSeqFromState prevents ID collision after reloading persisted state
+  const createdBefore = janJudgeWs.addMilestoneTask({
+    projectId: custom.activeProjectId,
+    phase: "Build",
+    title: "Task A",
+    due: "2027-02-10",
+  });
+  const reloadedWs = new CompeteMeshWorkspace({
+    today: "2027-01-16",
+    initialState: JSON.parse(janJudgeWs.exportWorkspaceJson().json),
+  });
+  const createdAfter = reloadedWs.addMilestoneTask({
+    projectId: custom.activeProjectId,
+    phase: "Build",
+    title: "Task B",
+    due: "2027-02-11",
+  });
+  assert.notEqual(createdBefore.task.id, createdAfter.task.id, "Task IDs must never collide after reload.");
+
+  // 7. importWorkspaceJson sanitizes malformed inner arrays cleanly
+  const dirtyExport = JSON.parse(reloadedWs.exportWorkspaceJson().json);
+  dirtyExport.projects[0].tasks.push(null, { id: "bad" });
+  const sanitizedImport = reloadedWs.importWorkspaceJson(JSON.stringify(dirtyExport));
+  assert.equal(sanitizedImport.ok, true);
+  assert.ok(reloadedWs.readState(dirtyExport.projects[0].id).activeProject.tasks.every((t) => t && t.title));
+});
+
 test("partner action routes to runtime dialog and consent card manages focus", async () => {
   const runtimeCalls = [];
   AssistantMount.defaultReview = async (items) => {

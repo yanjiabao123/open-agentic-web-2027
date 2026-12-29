@@ -195,6 +195,11 @@ export function registerActions(actions) {
           minimum: 1,
           description: "Current project version from website_get_workspace_state in this turn.",
         },
+        draftPitchText: {
+          type: "string",
+          maxLength: 4000,
+          description: "Optional draft pitch description to include in the sealed readiness audit.",
+        },
       },
     },
     execute: (args) => App.page.sealSubmissionPack(args),

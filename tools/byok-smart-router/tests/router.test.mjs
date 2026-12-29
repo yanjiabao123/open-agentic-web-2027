@@ -152,6 +152,33 @@ test("executeWithRouter sends keys exclusively in HTTP headers for OpenAI-compat
   assert.equal(resGem.ok, true);
   assert.equal(resGem.execution.response, "GEMINI_OK");
   assert.deepEqual(resGem.execution.usage, { promptTokenCount: 11, candidatesTokenCount: 4 });
+  assert.ok(resGem.note?.includes("text prompts only"));
   assert.ok(!String(seen[1].url).includes(gemKey));
   assert.equal(seen[1].headers["x-goog-api-key"], gemKey);
+});
+
+test("catalog keeps identical gpt-4.1-mini scoring across OpenAI and OpenRouter and routes Otari EU keys", async () => {
+  const pool = buildLiveModelPool({ keys: { openai: "test", openrouter: "test", otari: "test" } });
+  const direct = pool.find((m) => m.id === "openai:gpt-4.1-mini");
+  const viaOr = pool.find((m) => m.id === "openrouter:openai/gpt-4.1-mini");
+  assert.equal(direct.costTier, viaOr.costTier);
+  assert.deepEqual(direct.capabilities, viaOr.capabilities);
+
+  let calledUrl = "";
+  const euKey = "otk_v1_eu_test_key_000";
+  const res = await executeWithRouter({
+    config: { keys: { otari: euKey } },
+    task: "Quick summary",
+    forceModel: "otari:alibaba/qwen3.8-flash",
+    fetchImpl: async (url) => {
+      calledUrl = String(url);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ choices: [{ message: { content: "EU_OK" } }] }),
+      };
+    },
+  });
+  assert.equal(res.ok, true);
+  assert.equal(calledUrl, "https://eu.api.otari.ai/api/v1/chat/completions");
 });

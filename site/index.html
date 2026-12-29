@@ -18,14 +18,14 @@
         <div>
           <div class="brand-title-row">
             <h1>CompeteMesh</h1>
-            <span class="version-chip">v2.5</span>
+            <span class="version-chip">v2.6</span>
             <span class="brand-badge" id="data-mode-badge">Sample / Demo Data</span>
           </div>
           <div class="brand-sub">Open Agentic Competition Workspace · Browser-Only 5-Agent Network</div>
         </div>
       </div>
       <nav class="top-nav" aria-label="Main navigation">
-        <a href="#workspace">Workbench</a>
+        <a href="#workspace" id="nav-workbench-link">Workbench</a>
         <a href="#panel-router" id="nav-router-link">BYOK Router</a>
         <button type="button" class="nav-btn" id="btn-export-json">Export JSON</button>
         <button type="button" class="nav-btn" id="btn-import-json">Import JSON</button>
@@ -274,6 +274,7 @@
           <fieldset class="sim-fieldset">
             <legend>Simulated provider availability (preview only — no keys sent)</legend>
             <label class="sim-check"><input type="checkbox" id="sim-otari"> Otari</label>
+            <label class="sim-check"><input type="checkbox" id="sim-openrouter"> OpenRouter</label>
             <label class="sim-check"><input type="checkbox" id="sim-deepseek" checked> DeepSeek</label>
             <label class="sim-check"><input type="checkbox" id="sim-gemini"> Gemini</label>
             <label class="sim-check"><input type="checkbox" id="sim-openai"> OpenAI</label>
@@ -281,14 +282,18 @@
 
           <details class="local-keys-details">
             <summary>Optional: test with your own local browser keys (overrides checkboxes, never leaves browser)</summary>
-            <div class="field-row" style="margin-top:10px;">
-              <label class="field">
-                DeepSeek Key
-                <input id="router-key-deepseek" type="password" autocomplete="off" placeholder="Optional local DeepSeek key">
-              </label>
+            <form id="router-keys-form" autocomplete="off" class="field-row" style="margin-top:10px;">
               <label class="field">
                 Otari Key
                 <input id="router-key-otari" type="password" autocomplete="off" placeholder="Optional local Otari key">
+              </label>
+              <label class="field">
+                OpenRouter Key
+                <input id="router-key-openrouter" type="password" autocomplete="off" placeholder="Optional local OpenRouter key">
+              </label>
+              <label class="field">
+                DeepSeek Key
+                <input id="router-key-deepseek" type="password" autocomplete="off" placeholder="Optional local DeepSeek key">
               </label>
               <label class="field">
                 Gemini Key
@@ -298,7 +303,7 @@
                 OpenAI Key
                 <input id="router-key-openai" type="password" autocomplete="off" placeholder="Optional local OpenAI key">
               </label>
-            </div>
+            </form>
           </details>
 
           <div class="action-row">
@@ -311,8 +316,8 @@
 
       <aside id="assistant" class="assistant-rail panel" aria-labelledby="assistant-heading">
         <div class="rail-head">
-          <h2 id="assistant-heading">CompeteMesh Assistant</h2>
-          <span class="pill pill-info">5 Agents</span>
+          <h2 id="assistant-heading" class="rail-eyebrow">Live Agent Rail</h2>
+          <span class="pill pill-info">5 Agents · 11 Tools</span>
         </div>
 
         <div class="peer-inline" aria-label="Linked open agentic web peers">
@@ -426,7 +431,7 @@
     </dialog>
 
     <footer class="footer">
-      CompeteMesh v2.5 · Open Agentic Web Challenge 2027 · MIT Licensed · Zero backend, zero fabricated metrics · All preloaded data is Sample / Demo Data
+      CompeteMesh v2.6 · Open Agentic Web Challenge 2027 · MIT Licensed · Zero backend, zero fabricated metrics · All preloaded data is Sample / Demo Data
     </footer>
   </body>
 </html>

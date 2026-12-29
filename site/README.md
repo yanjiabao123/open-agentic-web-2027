@@ -11,7 +11,7 @@ This folder is a self-contained static **Open Agentic Website**. Deploy this dir
 | `/competemesh.network.json` | Resolved data-only 5-agent network graph (generated from `competemesh.hocon`). |
 | `/links.json` | Published peer link map (`version: 1`). |
 | `/bridge/action-bridge.html` | Cross-origin action bridge frame loaded by calling sites. |
-| `/bridge/bridge-actions.js` | Shares 2 public read-only actions (`get_workspace_state`, `run_readiness_audit`) with `"*"`. |
+| `/bridge/bridge-actions.js` | Shares 3 public read-only actions (`get_workspace_state`, `run_readiness_audit`, `recommend_model`) with `"*"`. |
 | `/_headers` | Cloudflare Pages CORS headers (`Access-Control-Allow-Origin: *`) for public agent files. |
 
 **Network URL after deployment**: `https://<your-domain>/competemesh`

@@ -23,13 +23,13 @@ export const CLAIM_AUDIT_RULES = Object.freeze([
   {
     id: "fake_users",
     label: "Unverified user/growth claim",
-    pattern: /\b(\d[\d,]*\+?\s*(active\s+)?(users|customers|teams|downloads)|100k\b|1m\b)\b/i,
+    pattern: /\b(\d[\d,]*\+?\s*(?:active\s+)?(?:users|customers|teams|downloads)|(?:a\s+)?million\s+users|100k\b|1m\b)\b/i,
     suggestion: "Replace with verified numbers, or explicitly label illustrative figures as Sample / Demo Data.",
   },
   {
     id: "absolute_guarantee",
     label: "Overstated accuracy or guarantee",
-    pattern: /\b(100%\s*accurate|guaranteed\s+win|zero\s+bugs|zero\s+hallucinations|completely\s+flawless)\b/i,
+    pattern: /\b(100%\s*accurate|guaranteed\s+(?:to\s+)?win|zero\s+(?:bugs|errors|hallucinations)|never\s+fails|completely\s+flawless)\b/i,
     suggestion: "State concrete tested behavior and known boundaries instead of absolute guarantees.",
   },
   {
@@ -75,7 +75,19 @@ export const SITE_FACTS = Object.freeze({
   ],
 });
 
-export function buildInitialSampleState(today = "2026-12-29") {
+function shiftIsoDate(baseIso, deltaDays) {
+  const safe = /^\d{4}-\d{2}-\d{2}$/.test(String(baseIso || ""))
+    ? baseIso
+    : new Date().toISOString().slice(0, 10);
+  const d = new Date(`${safe}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+}
+
+export function buildInitialSampleState(today = "") {
+  const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(String(today || ""))
+    ? today
+    : new Date().toISOString().slice(0, 10);
   return {
     schemaVersion: 1,
     isSampleData: true,
@@ -86,13 +98,13 @@ export function buildInitialSampleState(today = "2026-12-29") {
         name: "[Sample Demo] CompeteMesh — Agentic Web Track",
         isSample: true,
         track: "Open Agentic Web",
-        deadline: "2027-01-12",
+        deadline: shiftIsoDate(baseDate, 14),
         version: 1,
         rubric: [
-          { key: "tech", name: "Technological Implementation", weight: 25, selfScore: 76 },
-          { key: "design", name: "Design & Product Flow", weight: 25, selfScore: 70 },
-          { key: "impact", name: "Potential Impact & Open Tools", weight: 25, selfScore: 78 },
-          { key: "idea", name: "Quality of the Idea", weight: 25, selfScore: 74 },
+          { key: "tech", name: "Technological Implementation", weight: 30, selfScore: 76 },
+          { key: "design", name: "Design & Product Flow", weight: 30, selfScore: 70 },
+          { key: "impact", name: "Potential Impact & Open Tools", weight: 20, selfScore: 78 },
+          { key: "idea", name: "Quality of the Idea", weight: 20, selfScore: 74 },
         ],
         members: [
           { id: "m1", name: "Alex (Sample)", role: "Product Lead" },
@@ -108,31 +120,31 @@ export function buildInitialSampleState(today = "2026-12-29") {
           Pitch: { m1: "A", m2: "C", m3: "I" },
         },
         tasks: [
-          { id: "t1", phase: "Topic", title: "Map MVP Profile 0.3 conformance rules", owner: "Alex (Sample)", due: "2026-12-28", status: "done" },
-          { id: "t2", phase: "Design", title: "Define 5-agent Neuro SAN network graph", owner: "Sam (Sample)", due: "2026-12-30", status: "done" },
-          { id: "t3", phase: "Build", title: "Implement website_* site actions & dialogs", owner: "Jordan (Sample)", due: "2027-01-03", status: "doing" },
-          { id: "t4", phase: "Integrate", title: "Pass conformance/check_site.mjs locally", owner: "Sam (Sample)", due: "2027-01-05", status: "todo" },
-          { id: "t5", phase: "Package", title: "Record <2 min human-voice YouTube demo", owner: "Alex (Sample)", due: "2027-01-09", status: "todo" },
-          { id: "t6", phase: "Pitch", title: "Rehearse judging Q&A with evidence", owner: "Alex (Sample)", due: "2027-01-10", status: "todo" },
+          { id: "t1", phase: "Topic", title: "Map MVP Profile 0.3 conformance rules", owner: "Alex (Sample)", due: shiftIsoDate(baseDate, -1), status: "done" },
+          { id: "t2", phase: "Design", title: "Define 5-agent Neuro SAN network graph", owner: "Sam (Sample)", due: shiftIsoDate(baseDate, 1), status: "done" },
+          { id: "t3", phase: "Build", title: "Implement website_* site actions & dialogs", owner: "Jordan (Sample)", due: shiftIsoDate(baseDate, 5), status: "doing" },
+          { id: "t4", phase: "Integrate", title: "Pass conformance/check_site.mjs locally", owner: "Sam (Sample)", due: shiftIsoDate(baseDate, 7), status: "todo" },
+          { id: "t5", phase: "Package", title: "Record under-2-min human-voice YouTube demo", owner: "Alex (Sample)", due: shiftIsoDate(baseDate, 11), status: "todo" },
+          { id: "t6", phase: "Pitch", title: "Rehearse judging Q&A with evidence", owner: "Alex (Sample)", due: shiftIsoDate(baseDate, 12), status: "todo" },
         ],
         materials: [
           { key: "live_url", name: "Public HTTPS site URL with CORS", checked: true, evidence: "https://competemesh.pages.dev/ (Sample item)" },
           { key: "manifest", name: "agent-manifest.json & .network.json", checked: true, evidence: "Built from competemesh.hocon (local)" },
           { key: "repo", name: "MIT open-source repository", checked: true, evidence: "LICENSE added at repository root" },
-          { key: "video", name: "<2 min human-voice YouTube demo", checked: false, evidence: "Human-voice narration pending final recording" },
+          { key: "video", name: "Under-2-min human-voice YouTube demo", checked: false, evidence: "Human-voice narration pending final recording" },
           { key: "screenshots", name: "16:9 product screenshots", checked: true, evidence: "1440x810 16:9 captures (Sample item)" },
           { key: "disclosure", name: "Honest New & Existing disclosure", checked: true, evidence: "States Saiyou prototype upgrade clearly" },
         ],
         qaLog: [],
         sealedPacks: [],
-        createdAt: today,
+        createdAt: baseDate,
       },
       {
         id: "sample-civic",
         name: "[Sample Demo] CivicTransit Access Audit",
         isSample: true,
         track: "Civic Tech Hackathon",
-        deadline: "2027-01-24",
+        deadline: shiftIsoDate(baseDate, 24),
         version: 1,
         rubric: [
           { key: "tech", name: "Technical Feasibility", weight: 30, selfScore: 68 },
@@ -155,22 +167,22 @@ export function buildInitialSampleState(today = "2026-12-29") {
           Pitch: { c1: "A", c4: "R" },
         },
         tasks: [
-          { id: "ct1", phase: "Topic", title: "Inventory bus-stop ramp data gaps", owner: "Riley (Sample)", due: "2026-12-26", status: "done" },
-          { id: "ct2", phase: "Design", title: "High-contrast route checklist mockup", owner: "Taylor (Sample)", due: "2026-12-27", status: "doing" },
-          { id: "ct3", phase: "Build", title: "Offline CSV checklist importer", owner: "Casey (Sample)", due: "2027-01-12", status: "todo" },
-          { id: "ct4", phase: "Package", title: "Draft accessibility test report", owner: "Taylor (Sample)", due: "2027-01-20", status: "todo" },
+          { id: "ct1", phase: "Topic", title: "Inventory bus-stop ramp data gaps", owner: "Riley (Sample)", due: shiftIsoDate(baseDate, -2), status: "done" },
+          { id: "ct2", phase: "Design", title: "High-contrast route checklist mockup", owner: "Taylor (Sample)", due: shiftIsoDate(baseDate, 2), status: "doing" },
+          { id: "ct3", phase: "Build", title: "Offline CSV checklist importer", owner: "Casey (Sample)", due: shiftIsoDate(baseDate, 12), status: "todo" },
+          { id: "ct4", phase: "Package", title: "Draft accessibility test report", owner: "Taylor (Sample)", due: shiftIsoDate(baseDate, 20), status: "todo" },
         ],
         materials: [
-          { key: "live_url", name: "Public HTTPS site URL with CORS", checked: true, evidence: "Sample checklist item" },
-          { key: "manifest", name: "agent-manifest.json & .network.json", checked: true, evidence: "Sample checklist item" },
-          { key: "repo", name: "MIT open-source repository", checked: true, evidence: "Sample checklist item" },
-          { key: "video", name: "<2 min human-voice YouTube demo", checked: true, evidence: "Sample checklist item" },
-          { key: "screenshots", name: "16:9 product screenshots", checked: false, evidence: "Need mobile contrast screenshot" },
-          { key: "disclosure", name: "Honest New & Existing disclosure", checked: true, evidence: "Greenfield sample" },
+          { key: "live_url", name: "Public demo URL or working package", checked: true, evidence: "Sample checklist item" },
+          { key: "manifest", name: "Architecture & technical README", checked: true, evidence: "Sample checklist item" },
+          { key: "repo", name: "Public source code repository", checked: true, evidence: "Sample checklist item" },
+          { key: "video", name: "Under-2-min human-voice demo video", checked: true, evidence: "Sample checklist item" },
+          { key: "screenshots", name: "Key product screenshots", checked: false, evidence: "Need mobile contrast screenshot" },
+          { key: "disclosure", name: "Honest scope & prior-work disclosure", checked: true, evidence: "Greenfield sample" },
         ],
         qaLog: [],
         sealedPacks: [],
-        createdAt: today,
+        createdAt: baseDate,
       },
     ],
   };

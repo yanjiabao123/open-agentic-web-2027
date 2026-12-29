@@ -33,8 +33,16 @@ function deterministicHexDigest(text) {
   return `${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
 }
 
+function isValidIsoDate(str) {
+  const clean = String(str || "").trim();
+  if (!ISO_DATE_RE.test(clean)) return false;
+  const d = new Date(`${clean}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === clean;
+}
+
 function addDays(isoDate, deltaDays) {
-  const d = new Date(`${isoDate}T00:00:00Z`);
+  const safe = isValidIsoDate(isoDate) ? isoDate : new Date().toISOString().slice(0, 10);
+  const d = new Date(`${safe}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + deltaDays);
   return d.toISOString().slice(0, 10);
 }
@@ -46,7 +54,7 @@ function daysBetween(startIso, endIso) {
 }
 
 function parseWeight(text, keyword, fallback) {
-  const re = new RegExp(`${keyword}[^\\d]{0,16}(\\d{1,3})\\s*%?`, "i");
+  const re = new RegExp(`(?:${keyword})[^\\d]{0,16}(\\d{1,3})\\s*%?`, "i");
   const match = re.exec(text);
   if (!match) return fallback;
   const val = Number.parseInt(match[1], 10);
@@ -56,18 +64,38 @@ function parseWeight(text, keyword, fallback) {
 export class CompeteMeshWorkspace {
   /**
    * @param {object} [options]
-   * @param {string} [options.today="2026-12-29"] - Deterministic date anchor (YYYY-MM-DD).
+   * @param {string} [options.today=""] - Date anchor (YYYY-MM-DD); defaults to current UTC date.
    * @param {object} [options.initialState] - Optional hydrated state.
    * @param {() => void} [options.onChange] - Fired after valid state mutations.
    */
   constructor({ today = "", initialState = null, onChange = null } = {}) {
-    this.today = ISO_DATE_RE.test(today) ? today : new Date().toISOString().slice(0, 10);
+    this.today = isValidIsoDate(today) ? today : new Date().toISOString().slice(0, 10);
     this.state =
       initialState && Array.isArray(initialState.projects) && initialState.projects.length
         ? deepClone(initialState)
         : buildInitialSampleState(this.today);
     this.onChange = typeof onChange === "function" ? onChange : () => {};
     this.seq = 100;
+    this._syncSeqFromState();
+  }
+
+  _syncSeqFromState() {
+    let maxNum = 100;
+    const scanId = (id) => {
+      const m = /-(\d+)$/.exec(String(id || ""));
+      if (m) {
+        const n = Number.parseInt(m[1], 10);
+        if (Number.isFinite(n) && n > maxNum) maxNum = n;
+      }
+    };
+    for (const p of this.state?.projects || []) {
+      scanId(p?.id);
+      for (const m of p?.members || []) scanId(m?.id);
+      for (const t of p?.tasks || []) scanId(t?.id);
+      for (const q of p?.qaLog || []) scanId(q?.id);
+      for (const s of p?.sealedPacks || []) scanId(s?.id);
+    }
+    this.seq = maxNum;
   }
 
   _nextId(prefix) {
@@ -162,6 +190,14 @@ export class CompeteMeshWorkspace {
 
   readState(projectId = "") {
     const active = this._findProject(projectId) || this.state.projects[0];
+    const summarized = this._summarizeProject(active);
+    summarized.qaLog = summarized.qaLog.slice(0, 10).map((entry) => ({
+      ...entry,
+      answer: String(entry.answer || "").length > 240
+        ? `${String(entry.answer).slice(0, 240)}…`
+        : entry.answer,
+    }));
+    summarized.sealedPacks = summarized.sealedPacks.slice(0, 10);
     return {
       today: this.today,
       isSampleData: Boolean(active.isSample),
@@ -180,7 +216,7 @@ export class CompeteMeshWorkspace {
           ? Math.round((p.materials.filter((m) => m.checked).length / p.materials.length) * 100)
           : 0,
       })),
-      activeProject: this._summarizeProject(active),
+      activeProject: summarized,
     };
   }
 
@@ -190,8 +226,8 @@ export class CompeteMeshWorkspace {
       return { ok: false, reason: "Project name must be at least 2 characters." };
     }
     const cleanDeadline = String(deadline || "").trim();
-    if (!ISO_DATE_RE.test(cleanDeadline)) {
-      return { ok: false, reason: "Deadline must use YYYY-MM-DD format." };
+    if (!isValidIsoDate(cleanDeadline)) {
+      return { ok: false, reason: "Deadline must be a valid calendar date in YYYY-MM-DD format." };
     }
     const cleanTrack = String(track || "").trim() || "General Hackathon";
     const parsedNames = Array.isArray(members)
@@ -231,12 +267,12 @@ export class CompeteMeshWorkspace {
       raci,
       tasks: [],
       materials: [
-        { key: "live_url", name: "Public HTTPS site URL with CORS", checked: false, evidence: "" },
-        { key: "manifest", name: "agent-manifest.json & .network.json", checked: false, evidence: "" },
-        { key: "repo", name: "MIT open-source repository", checked: false, evidence: "" },
-        { key: "video", name: "<2 min human-voice YouTube demo", checked: false, evidence: "" },
-        { key: "screenshots", name: "16:9 product screenshots", checked: false, evidence: "" },
-        { key: "disclosure", name: "Honest New & Existing disclosure", checked: false, evidence: "" },
+        { key: "live_url", name: "Public demo URL or runnable build", checked: false, evidence: "" },
+        { key: "docs", name: "Clear technical README & setup steps", checked: false, evidence: "" },
+        { key: "repo", name: "Source repository & license", checked: false, evidence: "" },
+        { key: "video", name: "Demo video (check time & language rules)", checked: false, evidence: "" },
+        { key: "screenshots", name: "Key product screenshots or slides", checked: false, evidence: "" },
+        { key: "disclosure", name: "Honest scope & prior-work disclosure", checked: false, evidence: "" },
       ],
       qaLog: [],
       sealedPacks: [],
@@ -249,7 +285,7 @@ export class CompeteMeshWorkspace {
     return { ok: true, project: this._summarizeProject(project), activeProjectId: project.id };
   }
 
-  applyBriefPlan({ projectId = "", schedule = [], criteria = [] } = {}) {
+  applyBriefPlan({ projectId = "", schedule = [], criteria = [], deliverables = [] } = {}) {
     const project = this._findProject(projectId);
     if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
     if (!Array.isArray(schedule) || !schedule.length) {
@@ -273,13 +309,21 @@ export class CompeteMeshWorkspace {
       }
     }
 
+    const cleanDeliv = Array.isArray(deliverables)
+      ? deliverables.map((d) => String(d || "").trim()).filter(Boolean)
+      : [];
     const defaultOwner = project.members[0]?.name || "Unassigned";
     const tasksAdded = [];
     for (const step of schedule) {
       const phase = String(step?.phase || "").trim();
-      const title = String(step?.output || "").trim();
+      let title = String(step?.output || "").trim();
+      if (phase === "Build" && cleanDeliv.length) {
+        title = `Build core deliverable: ${cleanDeliv[0]}`.slice(0, 120);
+      } else if (phase === "Package" && cleanDeliv.length) {
+        title = `Package: ${cleanDeliv.slice(0, 3).join(", ")}`.slice(0, 120);
+      }
       const due = String(step?.suggestedDue || "").trim();
-      if (!PHASES.includes(phase) || !title || !ISO_DATE_RE.test(due)) continue;
+      if (!PHASES.includes(phase) || !title || !isValidIsoDate(due)) continue;
       const exists = project.tasks.some(
         (t) => t.phase === phase && t.title.toLowerCase() === title.toLowerCase(),
       );
@@ -318,8 +362,8 @@ export class CompeteMeshWorkspace {
     const cleanTitle = String(title || "").trim();
     if (!cleanTitle) return { ok: false, reason: "Task title cannot be empty." };
     const cleanDue = String(due || "").trim();
-    if (!ISO_DATE_RE.test(cleanDue)) {
-      return { ok: false, reason: "Due date must use YYYY-MM-DD format." };
+    if (!isValidIsoDate(cleanDue)) {
+      return { ok: false, reason: "Due date must be a valid calendar date in YYYY-MM-DD format." };
     }
     const cleanPhase = String(phase || "").trim();
     if (cleanPhase && !PHASES.includes(cleanPhase)) {
@@ -329,6 +373,23 @@ export class CompeteMeshWorkspace {
     task.owner = String(owner || "").trim() || task.owner || "Unassigned";
     task.due = cleanDue;
     if (cleanPhase) task.phase = cleanPhase;
+    project.version += 1;
+    this.onChange();
+    return { ok: true, task: deepClone(task), version: project.version, projectId: project.id };
+  }
+
+  restoreDeletedTask({ projectId = "", task = null } = {}) {
+    const project = this._findProject(projectId);
+    if (!project || !task || typeof task !== "object") {
+      return { ok: false, reason: "Nothing to restore." };
+    }
+    if (!PHASES.includes(task.phase) || !isValidIsoDate(task.due) || !String(task.title || "").trim()) {
+      return { ok: false, reason: "Saved task snapshot is invalid." };
+    }
+    if (project.tasks.some((t) => t.id === task.id)) {
+      return { ok: false, reason: "Task is already on the board." };
+    }
+    project.tasks.push(deepClone(task));
     project.version += 1;
     this.onChange();
     return { ok: true, task: deepClone(task), version: project.version, projectId: project.id };
@@ -354,16 +415,73 @@ export class CompeteMeshWorkspace {
     }
     const normalized = [];
     for (const p of parsed.projects) {
-      if (!p || typeof p !== "object") continue;
+      if (!p || typeof p !== "object") {
+        return { ok: false, reason: "Each project entry must be an object." };
+      }
       const id = String(p.id || "").trim();
       const name = String(p.name || "").trim();
       const deadline = String(p.deadline || "").trim();
-      if (!id || !name || !ISO_DATE_RE.test(deadline)) {
+      if (!id || !name || !isValidIsoDate(deadline)) {
         return {
           ok: false,
-          reason: "Each project in the JSON file needs a valid id, name, and YYYY-MM-DD deadline.",
+          reason: "Each project in the JSON file needs a valid id, name, and calendar YYYY-MM-DD deadline.",
         };
       }
+      const members = Array.isArray(p.members)
+        ? p.members
+            .filter((m) => m && typeof m === "object" && String(m.id || "").trim() && String(m.name || "").trim())
+            .map((m) => ({
+              id: String(m.id).trim(),
+              name: String(m.name).trim(),
+              role: String(m.role || "Contributor").trim(),
+            }))
+        : [];
+      const tasks = Array.isArray(p.tasks)
+        ? p.tasks
+            .filter(
+              (t) =>
+                t &&
+                typeof t === "object" &&
+                String(t.id || "").trim() &&
+                String(t.title || "").trim() &&
+                PHASES.includes(t.phase) &&
+                isValidIsoDate(t.due),
+            )
+            .map((t) => ({
+              id: String(t.id).trim(),
+              phase: t.phase,
+              title: String(t.title).trim(),
+              owner: String(t.owner || members[0]?.name || "Unassigned").trim(),
+              due: String(t.due).trim(),
+              status: VALID_STATUSES.has(t.status) ? t.status : "todo",
+            }))
+        : [];
+      const materials = Array.isArray(p.materials)
+        ? p.materials
+            .filter((m) => m && typeof m === "object" && String(m.key || "").trim() && String(m.name || "").trim())
+            .map((m) => ({
+              key: String(m.key).trim(),
+              name: String(m.name).trim(),
+              checked: Boolean(m.checked),
+              evidence: String(m.evidence || ""),
+            }))
+        : [];
+      const rubric =
+        Array.isArray(p.rubric) && p.rubric.length
+          ? p.rubric
+              .filter((r) => r && typeof r === "object" && String(r.key || "").trim())
+              .map((r) => ({
+                key: String(r.key).trim(),
+                name: String(r.name || r.key).trim(),
+                weight: Math.max(0, Math.min(100, Math.round(Number(r.weight) || 25))),
+                selfScore: Math.max(0, Math.min(100, Math.round(Number(r.selfScore) || 50))),
+              }))
+          : [
+              { key: "tech", name: "Technological Implementation", weight: 25, selfScore: 50 },
+              { key: "design", name: "Design & Product Flow", weight: 25, selfScore: 50 },
+              { key: "impact", name: "Potential Impact & Open Tools", weight: 25, selfScore: 50 },
+              { key: "idea", name: "Quality of the Idea", weight: 25, selfScore: 50 },
+            ];
       normalized.push({
         id,
         name,
@@ -371,19 +489,16 @@ export class CompeteMeshWorkspace {
         track: String(p.track || "General Hackathon").trim(),
         deadline,
         version: Number.isInteger(p.version) && p.version >= 1 ? p.version : 1,
-        rubric: Array.isArray(p.rubric) && p.rubric.length ? deepClone(p.rubric) : [
-          { key: "tech", name: "Technological Implementation", weight: 25, selfScore: 50 },
-          { key: "design", name: "Design & Product Flow", weight: 25, selfScore: 50 },
-          { key: "impact", name: "Potential Impact & Open Tools", weight: 25, selfScore: 50 },
-          { key: "idea", name: "Quality of the Idea", weight: 25, selfScore: 50 },
-        ],
-        members: Array.isArray(p.members) ? deepClone(p.members) : [],
+        rubric,
+        members,
         raci: p.raci && typeof p.raci === "object" ? deepClone(p.raci) : {},
-        tasks: Array.isArray(p.tasks) ? deepClone(p.tasks) : [],
-        materials: Array.isArray(p.materials) ? deepClone(p.materials) : [],
-        qaLog: Array.isArray(p.qaLog) ? deepClone(p.qaLog) : [],
-        sealedPacks: Array.isArray(p.sealedPacks) ? deepClone(p.sealedPacks) : [],
-        createdAt: ISO_DATE_RE.test(String(p.createdAt || "")) ? p.createdAt : this.today,
+        tasks,
+        materials,
+        qaLog: Array.isArray(p.qaLog) ? p.qaLog.filter((q) => q && typeof q === "object").map(deepClone) : [],
+        sealedPacks: Array.isArray(p.sealedPacks)
+          ? p.sealedPacks.filter((s) => s && typeof s === "object").map(deepClone)
+          : [],
+        createdAt: isValidIsoDate(String(p.createdAt || "")) ? p.createdAt : this.today,
       });
     }
     if (!normalized.length) {
@@ -399,6 +514,7 @@ export class CompeteMeshWorkspace {
       activeProjectId,
       projects: normalized,
     };
+    this._syncSeqFromState();
     this.onChange();
     return { ok: true, projectCount: normalized.length, activeProjectId };
   }
@@ -694,7 +810,7 @@ export class CompeteMeshWorkspace {
       mode: "deterministic-honesty-audit",
       projectId: project.id,
       projectName: project.name,
-      isSampleData: true,
+      isSampleData: Boolean(project.isSample),
       version: project.version,
       score,
       verdict,
@@ -714,13 +830,15 @@ export class CompeteMeshWorkspace {
       return { ok: false, reason: "Provide both a question and an answer of at least 10 characters." };
     }
 
-    const hasEvidence = /(http|manifest|test|check|repo|demo|sample|conformance|sha-?256|byok|\d+)/i.test(cleanAnswer);
-    const hasBoundary = /(limit|cannot|doesn't|manual|local|demo|sample|fallback|pending)/i.test(cleanAnswer);
+    const wordCount = (cleanAnswer.match(/[a-zA-Z]{2,}/g) || []).length;
+    const hasEvidence = wordCount >= 6 && /(http|manifest|test|check|repo|demo|sample|conformance|sha-?256|byok|\d+%|\/\d+)/i.test(cleanAnswer);
+    const hasBoundary = wordCount >= 6 && /(limit|cannot|doesn't|manual|local|demo|sample|fallback|pending|browser-only|no backend)/i.test(cleanAnswer);
     const score = Math.min(
       10,
-      4 + (cleanAnswer.length >= 45 ? 2 : 0) + (hasEvidence ? 2 : 0) + (hasBoundary ? 2 : 0),
+      3 + (wordCount >= 10 ? 2 : 0) + (hasEvidence ? 3 : 0) + (hasBoundary ? 2 : 0),
     );
     const tips = [];
+    if (wordCount < 10) tips.push("Expand into a complete explanation (at least 10 real words) before claiming evidence.");
     if (!hasEvidence) tips.push("Cite concrete evidence (file name, live URL, conformance check, or test result).");
     if (!hasBoundary) tips.push("State one explicit boundary or honest limitation (e.g., Sample Data, no backend).");
     if (!tips.length) tips.push("Strong grounded answer with evidence and clear scope boundaries.");
@@ -740,7 +858,7 @@ export class CompeteMeshWorkspace {
     return { ok: true, entry: deepClone(entry), version: project.version, projectId: project.id };
   }
 
-  checkSealSubmission({ projectId = "", label = "", expectedVersion } = {}) {
+  checkSealSubmission({ projectId = "", label = "", expectedVersion, draftPitchText = "" } = {}) {
     const project = this._findProject(projectId);
     if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
     const cleanLabel = String(label || "").trim();
@@ -751,13 +869,14 @@ export class CompeteMeshWorkspace {
         reason: `Project state changed (expected version ${expectedVersion}, current version ${project.version}). Read the latest workspace state first.`,
       };
     }
-    const audit = this.runReadinessAudit({ projectId: project.id });
+    const audit = this.runReadinessAudit({ projectId: project.id, draftPitchText });
     const digestPayload = JSON.stringify({
       projectId: project.id,
       version: project.version,
       label: cleanLabel,
       score: audit.score,
       verdict: audit.verdict,
+      claimWarningsCount: audit.claimWarnings.length,
     });
     return {
       ok: true,
@@ -765,6 +884,7 @@ export class CompeteMeshWorkspace {
       label: cleanLabel,
       score: audit.score,
       verdict: audit.verdict,
+      claimWarningsCount: audit.claimWarnings.length,
       summary: audit.summary,
       digest: `cm-${deterministicHexDigest(digestPayload)}`,
     };
@@ -780,6 +900,7 @@ export class CompeteMeshWorkspace {
       projectVersion: check.project.version,
       score: check.score,
       verdict: check.verdict,
+      claimWarningsCount: check.claimWarningsCount,
       digest: check.digest,
       sealedAt: new Date().toISOString(),
     };
@@ -810,6 +931,7 @@ export class CompeteMeshWorkspace {
     const check = this.checkResetWorkspace(args);
     if (!check.ok) return check;
     this.state = buildInitialSampleState(this.today);
+    this._syncSeqFromState();
     this.onChange();
     return { ok: true, reset: true, activeProjectId: this.state.activeProjectId, version: this.readState().version };
   }

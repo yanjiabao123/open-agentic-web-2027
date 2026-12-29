@@ -408,6 +408,39 @@ body {
 
 .btn-secondary:hover { background: var(--surface-muted); }
 
+.btn-danger {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.btn-danger:hover { background: #991b1b; }
+
+.nowrap { white-space: nowrap; }
+
+.undo-link-btn {
+  margin-left: 8px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: #ffffff;
+  border: 1px solid #93c5fd;
+  border-radius: 6px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.undo-link-btn:hover { background: var(--primary-soft); }
+
+.rail-eyebrow {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 .btn-light {
   background: #ffffff;
   color: #0f172a;
@@ -461,6 +494,11 @@ input, select, textarea {
   border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
+}
+
+select {
+  max-width: 100%;
+  text-overflow: ellipsis;
 }
 
 textarea { width: 100%; resize: vertical; }
@@ -1114,8 +1152,8 @@ body > dialog button { margin-right: 8px; }
 /* Live Agent-to-UI Notification Toast & Highlight */
 .toast-region {
   position: fixed;
-  top: 66px;
-  right: 22px;
+  bottom: 18px;
+  left: 20px;
   z-index: 60;
   pointer-events: none;
 }

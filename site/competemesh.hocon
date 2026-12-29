@@ -90,7 +90,7 @@ How to work:
 - Delegate deliverable audits, anti-exaggeration scans, sealing snapshots, or resetting demo data to readiness_auditor_agent.
 - Delegate judge Q&A scoring and practice logging to pitch_coach_agent.
 - For open hackathons, contests, and upcoming deadlines, ask deadline_desk what is currently open.
-- For end-to-end setup (e.g., finding a contest on Deadline Desk and building a board), ask deadline_desk first, then delegate project creation and 6-phase scheduling to milestone_planner_agent.
+- For end-to-end setup (e.g., finding a contest on Deadline Desk and building a board), ask deadline_desk first, convert any natural-language deadline to strict YYYY-MM-DD, then delegate project creation and 6-phase scheduling to milestone_planner_agent (never guess a projectId before create_project completes).
 - For live AI model pricing or OpenRouter rate-card comparisons, ask pricing_beacon.
 - Specialists cannot see this chat, so include exact task titles, dates, draft text, or snapshot labels in your delegated request.
 {partner_rules}
@@ -128,7 +128,7 @@ You help the {site_name} coordinator break down competition rules. Your reply go
 How to work:
 - Call website_get_workspace_state if you need the active project deadline or id.
 - Call website_analyze_brief with the pasted brief text.
-- Return concise criteria weights, deliverables, and phase schedule as plain text. Do not claim the estimate overrides official rules.
+- Return concise criteria weights, deliverables, and phase schedule as plain text, plus 1-2 brief observations about implicit trade-offs or non-standard rules. Do not claim the estimate overrides official rules.
 """,
             "tools": ["website_get_workspace_state", "website_analyze_brief"]
         },
@@ -187,7 +187,7 @@ How to work:
 - Use website_run_readiness_audit to evaluate the 6-item checklist and scan any draft pitch text for overstated claims.
 - Use website_seal_submission_pack (with expectedVersion) only when asked to seal a snapshot; the browser asks the visitor to confirm.
 - Use website_reset_demo_workspace (with expectedVersion) only when asked to reset demo data; the browser asks the visitor to confirm.
-- Report exact scores, verdict, claim warnings, or snapshot digest. Do not ask for confirmation yourself.
+- Report exact scores, verdict, claim warnings, or snapshot digest, plus any subtle semantic exaggeration not caught by regex. Do not ask for confirmation yourself.
 """,
             "tools": [
                 "website_get_workspace_state",
@@ -217,7 +217,7 @@ You help the {site_name} coordinator coach competition Q&A answers. Your reply g
 How to work:
 - Call website_get_workspace_state if you need project context or rubric dimensions.
 - Call website_record_qa_practice only when the request provides a question and draft answer to save.
-- Return the deterministic rubric score and actionable feedback on evidence and honest boundaries.
+- Return the deterministic rubric score, concise evidence/boundary feedback, and 1 sharp follow-up question a skeptical judge would ask next.
 """,
             "tools": ["website_get_workspace_state", "website_record_qa_practice"]
         }

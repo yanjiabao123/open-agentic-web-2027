@@ -5,7 +5,7 @@ import { App } from "./js/app.js";
 
 export class AssistantMount {
   static GREETING =
-    "Welcome to CompeteMesh v2.0 (preloaded projects are Sample / Demo Data). Ask me to inspect deadlines, break down a brief, update milestones, audit pitch claims, recommend a BYOK model, or seal a snapshot.";
+    "Welcome to CompeteMesh v2.6 (preloaded projects are Sample / Demo Data). Ask me to inspect deadlines, find a contest and build a board, audit pitch claims, recommend a BYOK model, or seal a snapshot.";
 
   static DIALOGS = {
     seal_submission_pack: {
@@ -49,6 +49,7 @@ export class AssistantMount {
       if (!needsKey) {
         AssistantMount.greet();
       }
+      AssistantMount.watchConnectionStatus(booted.engine, status);
       return booted.engine;
     } catch (error) {
       if (status) {
@@ -77,7 +78,7 @@ export class AssistantMount {
         const settings = document.querySelector(".assistant-settings");
         if (settings) {
           settings.open = true;
-          settings.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+          settings.scrollIntoView?.({ behavior: "smooth", block: "center" });
         }
         input.focus();
         App.page.notifyUi({
@@ -85,6 +86,28 @@ export class AssistantMount {
         });
       });
     }
+  }
+
+  static watchConnectionStatus(engine, statusEl) {
+    if (!statusEl || typeof MutationObserver !== "function") return;
+    const host = document.querySelector("#agent-app");
+    if (!host) return;
+    const sync = () => {
+      const badge = host.querySelector(".ns-llmbadge");
+      const ready =
+        badge?.classList.contains("real") ||
+        badge?.classList.contains("mock") ||
+        (engine && !AssistantMount.needsKey(engine));
+      if (ready) {
+        statusEl.textContent = "Assistant connected — ready to run the 5-agent network.";
+        const first = document.querySelector("#ns-msgs .ns-msg.bot");
+        if (first && /connect an AI provider/i.test(first.textContent || "")) {
+          first.textContent = AssistantMount.GREETING;
+        }
+      }
+    };
+    const obs = new MutationObserver(sync);
+    obs.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   }
 
   static needsKey(engine) {
@@ -175,6 +198,7 @@ export class AssistantMount {
     }
     return {
       ...AssistantMount.DIALOGS[item.action],
+      action: item.action,
       details,
       refusal: details.refusal,
       exact: `${item.action} on ${item.origin} (${item.effect})\n${JSON.stringify(item.arguments, null, 2)}`,
@@ -245,11 +269,14 @@ export class AssistantMount {
     }
 
     const confirmButton = document.createElement("button");
+    confirmButton.type = "button";
+    confirmButton.className = content.action === "reset_demo_workspace" ? "btn btn-danger" : "btn";
     confirmButton.textContent = content.confirm;
     confirmButton.addEventListener("click", dialog.close.bind(dialog, "confirm"));
 
     const declineButton = document.createElement("button");
-    declineButton.className = "assistant-decline";
+    declineButton.type = "button";
+    declineButton.className = "btn assistant-decline";
     declineButton.textContent = content.decline;
     declineButton.addEventListener("click", dialog.close.bind(dialog, "decline"));
 

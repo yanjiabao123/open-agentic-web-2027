@@ -481,6 +481,13 @@ export async function executeWithRouter({
   const sel = recommendation.selected;
   const keys = config.keys || {};
   const started = Date.now();
+  const timeoutSignal =
+    typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+      ? AbortSignal.timeout(30000)
+      : undefined;
+  const visionNote = hasImages
+    ? "Note: executeWithRouter sends text prompts only; attach base64/image parts directly in your provider payload for vision calls."
+    : "";
 
   try {
     if (sel.apiStyle === "ollama") {
@@ -491,6 +498,7 @@ export async function executeWithRouter({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ model: sel.model, messages, stream: false }),
+        ...(timeoutSignal ? { signal: timeoutSignal } : {}),
       });
       const durationMs = Date.now() - started;
       const data = await resp.json().catch(() => ({}));
@@ -557,6 +565,7 @@ export async function executeWithRouter({
           "x-goog-api-key": apiKey,
         },
         body: JSON.stringify(payload),
+        ...(timeoutSignal ? { signal: timeoutSignal } : {}),
       });
       const durationMs = Date.now() - started;
       const data = await resp.json().catch(() => ({}));
@@ -581,6 +590,7 @@ export async function executeWithRouter({
         selectedModel: sel,
         selectionReason: recommendation.reason,
         recommendation,
+        ...(visionNote ? { note: visionNote } : {}),
         execution: {
           status: resp.status,
           response: text,
@@ -591,8 +601,12 @@ export async function executeWithRouter({
       };
     }
 
-    // Standard OpenAI-compatible chat completions endpoint
-    const url = `${sel.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+    // Standard OpenAI-compatible chat completions endpoint (with Otari EU region routing)
+    let resolvedBaseUrl = sel.baseUrl.replace(/\/+$/, "");
+    if (sel.provider === "otari" && apiKey.startsWith("otk_v1_eu_")) {
+      resolvedBaseUrl = "https://eu.api.otari.ai/api/v1";
+    }
+    const url = `${resolvedBaseUrl}/chat/completions`;
     const messages = [];
     if (systemPrompt.trim()) messages.push({ role: "system", content: systemPrompt.trim() });
     messages.push({ role: "user", content: task });
@@ -603,6 +617,7 @@ export async function executeWithRouter({
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({ model: sel.model, messages }),
+      ...(timeoutSignal ? { signal: timeoutSignal } : {}),
     });
     const durationMs = Date.now() - started;
     const data = await resp.json().catch(() => ({}));
@@ -627,6 +642,7 @@ export async function executeWithRouter({
       selectedModel: sel,
       selectionReason: recommendation.reason,
       recommendation,
+      ...(visionNote ? { note: visionNote } : {}),
       execution: {
         status: resp.status,
         response: text,
