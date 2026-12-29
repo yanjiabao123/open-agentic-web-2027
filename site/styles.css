@@ -125,6 +125,43 @@ body {
   color: var(--ink);
 }
 
+.nav-btn {
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-muted);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+
+.nav-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.nav-btn-accent {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: #bfdbfe;
+}
+
+.link-btn {
+  font: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  background: none;
+  border: none;
+  color: #fde68a;
+  text-decoration: underline;
+  padding: 0;
+  cursor: pointer;
+}
+
+.link-btn:hover { color: #ffffff; }
+
 .workbench-shell {
   max-width: 1520px;
   margin: 0 auto;
@@ -146,34 +183,49 @@ body {
   background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 68%, #1d4ed8 100%);
   color: #f8fafc;
   border-radius: 14px;
-  padding: 18px 20px;
+  padding: 15px 18px;
   box-shadow: var(--shadow-md);
   display: grid;
-  grid-template-columns: minmax(0, 1.32fr) minmax(275px, 0.92fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1.32fr) minmax(265px, 0.9fr);
+  gap: 14px;
   align-items: center;
 }
 
 .hero-eyebrow {
-  font-size: 0.72rem;
-  font-weight: 600;
+  font-size: 0.68rem;
+  font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #bfdbfe;
-  margin-bottom: 4px;
+  color: #93c5fd;
+  margin-bottom: 3px;
 }
 
 .hero h2 {
   margin: 0;
-  font-size: 1.28rem;
-  line-height: 1.25;
+  font-size: 1.2rem;
+  line-height: 1.24;
   letter-spacing: -0.02em;
 }
 
 .hero p {
-  margin: 6px 0 0;
+  margin: 5px 0 0;
   color: #dbeafe;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.hero-meta-line {
+  margin-top: 7px;
+  font-size: 0.74rem;
+  color: #e2e8f0;
+}
+
+.btn-cta {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+  font-size: 0.8rem;
+  padding: 7px 10px;
 }
 
 .hero code {
@@ -447,6 +499,7 @@ textarea { width: 100%; resize: vertical; }
 .task-card {
   background: var(--surface);
   border: 1px solid var(--border-soft);
+  border-left: 3px solid #cbd5e1;
   border-radius: 8px;
   padding: 8px 9px;
   margin-bottom: 8px;
@@ -454,11 +507,45 @@ textarea { width: 100%; resize: vertical; }
   box-shadow: var(--shadow-sm);
 }
 
+.task-card[data-status="doing"] {
+  border-left-color: #2563eb;
+  background: #f8fbff;
+}
+
+.task-card[data-status="done"] {
+  border-left-color: #059669;
+  background: #f3fcf8;
+}
+
 .task-card:last-child { margin-bottom: 0; }
 
 .task-card.overdue {
   border-left: 3px solid var(--danger);
   background: var(--danger-soft);
+}
+
+.task-action-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.task-edit-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+.task-edit-btn:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: #bfdbfe;
 }
 
 .task-meta {
@@ -904,7 +991,46 @@ textarea { width: 100%; resize: vertical; }
   font-size: 0.82rem;
 }
 
-#agent-app.ns-composed-app [data-ns-slot="chat"] { height: 460px; }
+.peer-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--muted);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-soft);
+}
+
+.peer-inline a {
+  color: var(--primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.peer-inline a:hover { text-decoration: underline; }
+.peer-inline .muted { font-size: 0.69rem; }
+
+.prompt-chip-primary {
+  background: var(--primary-soft);
+  color: #1e3a8a;
+  border-color: #60a5fa;
+}
+
+.about-list {
+  margin: 8px 0 14px;
+  padding-left: 18px;
+  font-size: 0.84rem;
+  display: grid;
+  gap: 4px;
+}
+
+#agent-app.ns-composed-app [data-ns-slot="chat"] { height: 390px; }
+#agent-app .ns-composed-app .ns-chat,
+#agent-app.ns-composed-app [data-ns-slot="chat"] > .ns-chat { min-height: 340px; }
+#agent-app .ns-anode { padding: 6px 8px; }
 #agent-app .ns-chat { background: var(--ns-bg); }
 #agent-app input[type="checkbox"],
 #agent-app input[type="radio"] { width: auto; }

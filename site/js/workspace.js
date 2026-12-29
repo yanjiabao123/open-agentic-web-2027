@@ -310,6 +310,99 @@ export class CompeteMeshWorkspace {
     };
   }
 
+  updateTaskDetails({ projectId = "", taskId = "", title = "", owner = "", due = "", phase = "" } = {}) {
+    const project = this._findProject(projectId);
+    if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
+    const task = project.tasks.find((t) => t.id === taskId);
+    if (!task) return { ok: false, reason: `Task "${taskId}" was not found in ${project.name}.` };
+    const cleanTitle = String(title || "").trim();
+    if (!cleanTitle) return { ok: false, reason: "Task title cannot be empty." };
+    const cleanDue = String(due || "").trim();
+    if (!ISO_DATE_RE.test(cleanDue)) {
+      return { ok: false, reason: "Due date must use YYYY-MM-DD format." };
+    }
+    const cleanPhase = String(phase || "").trim();
+    if (cleanPhase && !PHASES.includes(cleanPhase)) {
+      return { ok: false, reason: `Invalid phase "${cleanPhase}". Choose one of: ${PHASES.join(", ")}.` };
+    }
+    task.title = cleanTitle;
+    task.owner = String(owner || "").trim() || task.owner || "Unassigned";
+    task.due = cleanDue;
+    if (cleanPhase) task.phase = cleanPhase;
+    project.version += 1;
+    this.onChange();
+    return { ok: true, task: deepClone(task), version: project.version, projectId: project.id };
+  }
+
+  exportWorkspaceJson() {
+    return {
+      ok: true,
+      filename: "competemesh-workspace.json",
+      json: JSON.stringify(this.state, null, 2),
+    };
+  }
+
+  importWorkspaceJson(rawJson) {
+    let parsed;
+    try {
+      parsed = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
+    } catch {
+      return { ok: false, reason: "Invalid JSON file. Could not parse workspace export." };
+    }
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.projects) || !parsed.projects.length) {
+      return { ok: false, reason: "Workspace JSON must contain a non-empty projects array." };
+    }
+    const normalized = [];
+    for (const p of parsed.projects) {
+      if (!p || typeof p !== "object") continue;
+      const id = String(p.id || "").trim();
+      const name = String(p.name || "").trim();
+      const deadline = String(p.deadline || "").trim();
+      if (!id || !name || !ISO_DATE_RE.test(deadline)) {
+        return {
+          ok: false,
+          reason: "Each project in the JSON file needs a valid id, name, and YYYY-MM-DD deadline.",
+        };
+      }
+      normalized.push({
+        id,
+        name,
+        isSample: Boolean(p.isSample),
+        track: String(p.track || "General Hackathon").trim(),
+        deadline,
+        version: Number.isInteger(p.version) && p.version >= 1 ? p.version : 1,
+        rubric: Array.isArray(p.rubric) && p.rubric.length ? deepClone(p.rubric) : [
+          { key: "tech", name: "Technological Implementation", weight: 25, selfScore: 50 },
+          { key: "design", name: "Design & Product Flow", weight: 25, selfScore: 50 },
+          { key: "impact", name: "Potential Impact & Open Tools", weight: 25, selfScore: 50 },
+          { key: "idea", name: "Quality of the Idea", weight: 25, selfScore: 50 },
+        ],
+        members: Array.isArray(p.members) ? deepClone(p.members) : [],
+        raci: p.raci && typeof p.raci === "object" ? deepClone(p.raci) : {},
+        tasks: Array.isArray(p.tasks) ? deepClone(p.tasks) : [],
+        materials: Array.isArray(p.materials) ? deepClone(p.materials) : [],
+        qaLog: Array.isArray(p.qaLog) ? deepClone(p.qaLog) : [],
+        sealedPacks: Array.isArray(p.sealedPacks) ? deepClone(p.sealedPacks) : [],
+        createdAt: ISO_DATE_RE.test(String(p.createdAt || "")) ? p.createdAt : this.today,
+      });
+    }
+    if (!normalized.length) {
+      return { ok: false, reason: "No valid projects found in the uploaded JSON file." };
+    }
+    const desiredActive = String(parsed.activeProjectId || "").trim();
+    const activeProjectId = normalized.some((p) => p.id === desiredActive)
+      ? desiredActive
+      : normalized[0].id;
+    this.state = {
+      schemaVersion: 1,
+      isSampleData: normalized.every((p) => p.isSample),
+      activeProjectId,
+      projects: normalized,
+    };
+    this.onChange();
+    return { ok: true, projectCount: normalized.length, activeProjectId };
+  }
+
   deleteMilestoneTask({ projectId = "", taskId = "" } = {}) {
     const project = this._findProject(projectId);
     if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
@@ -357,6 +450,10 @@ export class CompeteMeshWorkspace {
     if (/manifest|json|hocon|agentic/i.test(text)) deliverables.push("Public CORS-enabled agent-manifest.json and .network.json");
     if (/open[- ]source|github|mit|license/i.test(text)) deliverables.push("Public open-source repository with license");
     if (/byok|key|router/i.test(text)) deliverables.push("Visitor-controlled BYOK model configuration UI");
+    if (/slide|deck|pitch|presentation/i.test(text)) deliverables.push("Pitch deck / presentation slides");
+    if (/figma|mockup|wireframe|prototype|ui\s*\/?\s*ux/i.test(text)) deliverables.push("Interactive UI prototype or Figma wireframes");
+    if (/dataset|notebook|model|accuracy|eval|benchmark|ml|machine learning/i.test(text)) deliverables.push("Reproducible dataset / evaluation notebook");
+    if (/report|paper|pdf|documentation|write[- ]?up/i.test(text)) deliverables.push("Written technical report / documentation PDF");
     if (!deliverables.length) {
       deliverables.push("Working public demo URL", "Clear written project description", "Screenshots and verification checklist");
     }

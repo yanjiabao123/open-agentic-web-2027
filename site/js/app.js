@@ -204,6 +204,59 @@ class CompeteMeshPage {
     return res;
   }
 
+  updateTaskDetails(args = {}) {
+    const res = this.workspace.updateTaskDetails(args);
+    if (res.ok) {
+      this.notifyUi({
+        tab: "board",
+        highlightSelector: `.task-card[data-task-id="${res.task.id}"]`,
+        message: `Updated "${res.task.title}" (v${res.version}).`,
+      });
+    }
+    return res;
+  }
+
+  generateAndApplyPlan({ projectId = "", briefText = "", deadline = "" } = {}) {
+    const fallbackBrief =
+      "Competition brief with balanced rubric weights (Tech 25%, Design 25%, Impact 25%, Idea 25%), requiring a working demo, repository, and pitch.";
+    const cleanText = String(briefText || "").trim();
+    const effectiveText = cleanText.length >= 15 ? cleanText : fallbackBrief;
+    const breakdown = this.analyzeBrief({ projectId, briefText: effectiveText, deadline });
+    if (!breakdown.ok) return breakdown;
+    const applied = this.applyBriefPlan({
+      projectId: breakdown.projectId,
+      schedule: breakdown.schedule,
+      criteria: breakdown.criteria,
+    });
+    if (!applied.ok) return applied;
+    return {
+      ok: true,
+      projectId: breakdown.projectId,
+      deadline: breakdown.deadline,
+      addedCount: applied.addedCount,
+      tasksAdded: applied.tasksAdded,
+      criteria: breakdown.criteria,
+      deliverables: breakdown.deliverables,
+      version: applied.version,
+    };
+  }
+
+  exportWorkspaceJson() {
+    return this.workspace.exportWorkspaceJson();
+  }
+
+  importWorkspaceJson(rawJson) {
+    const res = this.workspace.importWorkspaceJson(rawJson);
+    if (res.ok) {
+      this.notifyUi({
+        tab: "board",
+        highlightSelector: "#kanban-board",
+        message: `Imported ${res.projectCount} project(s) from JSON.`,
+      });
+    }
+    return res;
+  }
+
   deleteMilestoneTask(args = {}) {
     const res = this.workspace.deleteMilestoneTask(args);
     if (res.ok) {
@@ -646,6 +699,7 @@ class CompeteMeshPage {
         const isOverdue = task.status !== "done" && task.due < this.workspace.today;
         const card = makeEl("div", isOverdue ? "task-card overdue" : "task-card");
         card.setAttribute("data-task-id", task.id);
+        card.setAttribute("data-status", task.status);
         card.appendChild(makeEl("div", "", task.title));
         card.appendChild(makeEl("div", "task-meta", `${task.owner} · Due ${task.due}${isOverdue ? " · Overdue" : ""}`));
 
@@ -664,6 +718,13 @@ class CompeteMeshPage {
           if (!res.ok) this.showBoardFeedback(res.reason);
         });
 
+        const btnWrap = makeEl("span", "task-action-btns");
+        const editBtn = makeEl("button", "task-edit-btn", "✎");
+        editBtn.type = "button";
+        editBtn.title = "Edit task";
+        editBtn.setAttribute("aria-label", `Edit ${task.title}`);
+        editBtn.addEventListener("click", () => this.openEditTaskDialog(task));
+
         const delBtn = makeEl("button", "task-del-btn", "×");
         delBtn.type = "button";
         delBtn.title = "Delete task";
@@ -673,7 +734,8 @@ class CompeteMeshPage {
           if (!res.ok) this.showBoardFeedback(res.reason);
         });
 
-        controls.append(sel, delBtn);
+        btnWrap.append(editBtn, delBtn);
+        controls.append(sel, btnWrap);
         card.appendChild(controls);
         col.appendChild(card);
       }
@@ -944,6 +1006,30 @@ class CompeteMeshPage {
     }
   }
 
+  openEditTaskDialog(task) {
+    const dlg = document.getElementById("edit-task-dialog");
+    if (!dlg || !task) return;
+    const phaseSel = document.getElementById("et-phase");
+    if (phaseSel && !phaseSel.children.length) {
+      for (const phase of PHASES) {
+        const opt = document.createElement("option");
+        opt.value = phase;
+        opt.textContent = phase;
+        phaseSel.appendChild(opt);
+      }
+    }
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val;
+    };
+    setVal("et-id", task.id);
+    setVal("et-phase", task.phase);
+    setVal("et-title", task.title);
+    setVal("et-owner", task.owner);
+    setVal("et-due", task.due);
+    dlg.showModal();
+  }
+
   bindUi() {
     this.renderAll();
 
@@ -954,6 +1040,64 @@ class CompeteMeshPage {
     for (const name of ["board", "brief", "audit", "pitch", "workshop", "router"]) {
       document.getElementById(`tab-${name}`)?.addEventListener("click", () => this.switchTab(name));
     }
+
+    // Hero primary CTA: jump straight to Rule Breakdown input
+    document.getElementById("btn-start-brief")?.addEventListener("click", () => {
+      this.switchTab("brief");
+      document.getElementById("brief-text")?.focus();
+    });
+
+    // About & Honest Disclosure modal
+    const aboutDialog = document.getElementById("about-dialog");
+    const openAbout = () => aboutDialog?.showModal();
+    document.getElementById("btn-open-about")?.addEventListener("click", openAbout);
+    document.getElementById("btn-hero-about")?.addEventListener("click", openAbout);
+
+    // Export / Import Workspace JSON for zero-backend team sync
+    document.getElementById("btn-export-json")?.addEventListener("click", () => {
+      const data = this.exportWorkspaceJson();
+      const blob = new Blob([data.json], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = data.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      this.notifyUi({ message: `Exported ${data.filename}` });
+    });
+
+    const importInput = document.getElementById("import-json-file");
+    document.getElementById("btn-import-json")?.addEventListener("click", () => {
+      importInput?.click();
+    });
+    importInput?.addEventListener("change", async () => {
+      const file = importInput.files?.[0];
+      importInput.value = "";
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const res = this.importWorkspaceJson(text);
+        if (!res.ok) this.showBoardFeedback(res.reason);
+      } catch {
+        this.showBoardFeedback("Could not read the selected JSON file.");
+      }
+    });
+
+    // Edit Task Dialog
+    const editDialog = document.getElementById("edit-task-dialog");
+    editDialog?.addEventListener("close", () => {
+      const outcome = editDialog.returnValue;
+      editDialog.returnValue = "";
+      if (outcome !== "save") return;
+      const res = this.updateTaskDetails({
+        taskId: document.getElementById("et-id")?.value || "",
+        phase: document.getElementById("et-phase")?.value || "",
+        title: document.getElementById("et-title")?.value || "",
+        owner: document.getElementById("et-owner")?.value || "",
+        due: document.getElementById("et-due")?.value || "",
+      });
+      if (!res.ok) this.showBoardFeedback(res.reason);
+    });
 
     // New Project Dialog
     const npDialog = document.getElementById("new-project-dialog");

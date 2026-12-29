@@ -150,12 +150,12 @@ test("network passes runtime validation, grounding rules, and closed peer policy
   assert.ok(front.tools.includes("https://pricing-beacon-hub.github.io/pricing_beacon"));
 });
 
-test("all 9 manifest actions are registered and bridge shares 3 read-only actions only", async () => {
+test("all 11 manifest actions are registered and bridge shares 3 read-only actions only", async () => {
   const loaded = await loadSite();
   const registry = await createRegistry();
   const registered = new Map(registry.catalog(scope()).map((e) => [e.name, e]));
 
-  assert.equal(loaded.manifest.actions.agentTools.length, 9);
+  assert.equal(loaded.manifest.actions.agentTools.length, 11);
   for (const name of loaded.manifest.actions.agentTools) {
     assert.ok(registered.has(name), `Missing registered action: ${name}`);
     const entry = registered.get(name);
@@ -173,6 +173,61 @@ test("all 9 manifest actions are registered and bridge shares 3 read-only action
     assert.equal(def.availability, "bridge");
   }
   assert.ok(shared.has("recommend_model"));
+});
+
+test("milestone_planner_agent can create a project and apply a 6-phase plan without moving focus", async () => {
+  const loaded = await loadSite();
+  const registry = await createRegistry();
+  const ctx = createContext(loaded, registry, new ScriptedModel([]), async () => true);
+  const createTool = await toolForAgent(loaded, ctx, "milestone_planner_agent", "create_project");
+  const planTool = await toolForAgent(loaded, ctx, "milestone_planner_agent", "apply_brief_plan");
+  assert.ok(createTool && planTool, "milestone_planner_agent must expose create_project and apply_brief_plan.");
+
+  clearFocus();
+  const createdReceipt = await dispatchToolCall(
+    ctx,
+    createTool,
+    { name: "January AI Hack (Live Test)", track: "AI Agents", deadline: "2027-01-30", members: "Maya, Chen" },
+    null,
+    [],
+  );
+  assert.equal(createdReceipt.status, "succeeded");
+  assert.equal(createdReceipt.result.ok, true);
+  const newProjectId = createdReceipt.result.activeProjectId;
+
+  const planReceipt = await dispatchToolCall(
+    ctx,
+    planTool,
+    { projectId: newProjectId, briefText: "Tech 35%, Design 25%, Impact 20%, Idea 20%. Requires demo video and slide deck." },
+    null,
+    [],
+  );
+  assert.equal(planReceipt.status, "succeeded");
+  assert.equal(planReceipt.result.ok, true);
+  assert.equal(planReceipt.result.addedCount, 6);
+  assert.deepEqual(focusedIds(), []);
+
+  // Test inline task edit & JSON export/import round-trip + invalid rejection
+  const taskId = planReceipt.result.tasksAdded[0].id;
+  const edited = App.page.updateTaskDetails({
+    projectId: newProjectId,
+    taskId,
+    title: "Confirm team track and rubric",
+    owner: "Maya",
+    due: "2027-01-05",
+    phase: "Topic",
+  });
+  assert.equal(edited.ok, true);
+  assert.equal(edited.task.title, "Confirm team track and rubric");
+
+  const exported = App.page.exportWorkspaceJson();
+  assert.equal(exported.ok, true);
+  assert.equal(App.page.importWorkspaceJson("not-json").ok, false);
+  const imported = App.page.importWorkspaceJson(exported.json);
+  assert.equal(imported.ok, true);
+  assert.equal(App.page.readState(newProjectId).activeProject.tasks[0].title, "Confirm team track and rubric");
+
+  App.page.setActiveProject("sample-oaw");
 });
 
 test("website_recommend_model returns public-reference-estimate via coordinator tool dispatch", async () => {

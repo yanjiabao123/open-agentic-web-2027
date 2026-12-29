@@ -258,4 +258,57 @@ export function registerActions(actions) {
     },
     execute: (args) => App.page.recommendModelAction(args),
   });
+
+  actions.register({
+    name: "create_project",
+    description:
+      "Call it only when the visitor asks. Create a new custom competition project in the browser workspace and switch to it.",
+    effect: "write",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["name", "deadline"],
+      properties: {
+        name: {
+          type: "string",
+          minLength: 2,
+          maxLength: 80,
+          description: "Competition or project name.",
+        },
+        track: {
+          type: "string",
+          maxLength: 60,
+          description: "Optional competition track or theme.",
+        },
+        deadline: ISO_DATE_FIELD,
+        members: {
+          type: "string",
+          maxLength: 200,
+          description: "Optional comma-separated team member names.",
+        },
+      },
+    },
+    execute: (args) => App.page.createProject(args),
+  });
+
+  actions.register({
+    name: "apply_brief_plan",
+    description:
+      "Call it only when the visitor asks. Parse a competition brief (or use a default 4-dimension rubric) and import a reverse-scheduled 6-phase task plan straight onto the project board.",
+    effect: "write",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        projectId: PROJECT_ID_FIELD,
+        briefText: {
+          type: "string",
+          maxLength: 4000,
+          description: "Optional competition brief text to parse for rubric weights and deliverables.",
+        },
+        deadline: ISO_DATE_FIELD,
+      },
+    },
+    execute: (args) => App.page.generateAndApplyPlan(args),
+  });
 }

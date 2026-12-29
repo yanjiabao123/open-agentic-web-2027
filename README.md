@@ -1,6 +1,6 @@
-# CompeteMesh v2.0
+# CompeteMesh v2.5
 
-**CompeteMesh** is an English **Open Agentic Website** for hackathon and student competition teams, built for the **Open Agentic Web Challenge (Cognizant AI Lab)**. It pairs a **split-pane competition workbench** with a sticky **5-agent Neuro SAN network** running completely in the visitor's browser — zero backend, visitor-owned BYOK inference, **9 local `website_*` site actions**, **3 read-only cross-origin bridge actions**, live agent-to-UI feedback (auto-switching tabs, pulse highlights, and toast notifications), and a standalone open-source **BYOK Smart Model Router** package.
+**CompeteMesh** is an English **Open Agentic Website** for hackathon and student competition teams, built for the **Open Agentic Web Challenge (Cognizant AI Lab)**. It pairs a **product-first split-pane workbench** with a sticky **5-agent Neuro SAN network** (chat box visible above the fold) running completely in the visitor's browser — zero backend, team JSON export/import sync, visitor-owned BYOK inference, **11 local `website_*` site actions** (including end-to-end `Deadline Desk` → `create_project` → `apply_brief_plan`), **3 read-only cross-origin bridge actions**, live agent-to-UI feedback, and a standalone open-source **BYOK Smart Model Router** package.
 
 > **Honest Origin & Data Disclosure**
 > - All preloaded projects, team members, tasks, rubric self-scores, and readiness snapshots are synthetic **Sample / Demo Data** stored only in browser memory or `localStorage`.
@@ -24,7 +24,7 @@ Defined in [`site/competemesh.hocon`](./site/competemesh.hocon) and compiled to 
 
 - **`competemesh_coordinator`** (`front_man`) — routes workspace summaries via `website_get_workspace_state`, recommends BYOK models via `website_recommend_model` (`public-reference-estimate`), delegates to the 4 specialists, and calls 2 verified peer networks after visitor consent.
 - **`rule_breakdown_agent`** — parses pasted briefs into weighted rubric criteria, deliverables, and reverse-scheduled phase plans (`website_analyze_brief`).
-- **`milestone_planner_agent`** — adds tasks and updates task statuses on the 3×2 board (`website_add_milestone_task`, `website_update_task_status`, both run only when asked).
+- **`milestone_planner_agent`** — creates custom competition projects (`website_create_project`), imports reverse-scheduled 6-phase plans (`website_apply_brief_plan`), adds tasks, and updates task statuses on the 3×2 board (`website_add_milestone_task`, `website_update_task_status`, all run only when asked).
 - **`readiness_auditor_agent`** — runs the 6-item deliverable precheck and anti-exaggeration pitch claim audit (`website_run_readiness_audit`), seals immutable local snapshots (`website_seal_submission_pack`), and resets demo data (`website_reset_demo_workspace`). Both irreversible actions enforce `expectedVersion` checks and custom browser `<dialog>` confirmation gates.
 - **`pitch_coach_agent`** — logs judge Q&A practice answers with deterministic feedback on evidence and honest scope boundaries (`website_record_qa_practice`).
 
@@ -87,11 +87,11 @@ node <agentic-web>/skills/agentify-website/scripts/serve_site.mjs site --port 80
 node <agentic-web>/conformance/check_site.mjs http://127.0.0.1:8080/ --local-site --scripted-only
 ```
 
-Latest verified local results (2026-12-29, v2.0):
+Latest verified local results (2026-12-29, v2.5):
 - `tools/byok-smart-router`: **6/6 PASS**
-- `site/tests/competemesh.test.mjs`: **10/10 PASS** (coordinator call size: 10,316 / 16,000 chars)
+- `site/tests/competemesh.test.mjs`: **11/11 PASS** (coordinator call size: 10,576 / 16,000 chars)
 - `build_network.mjs --check`: exit **0**, zero errors, zero warnings
-- `conformance/check_site.mjs --local-site --scripted-only` (Chrome 159): **`Result: PASS`** (`N9`, `N10` with 9 actions, `P1`, `P3`, `P4`, `P5`, `P6` passed; expected `WARN` on `S2` for localhost HTTP; `P2` skipped under `--scripted-only`)
+- `conformance/check_site.mjs --local-site --scripted-only` (Chrome 159): **`Result: PASS`** (`N8` 15 refs, `N9`, `N10` with 11 actions, `P1`, `P3`, `P4`, `P5`, `P6` passed; expected `WARN` on `S2` for localhost HTTP; `P2` skipped under `--scripted-only`)
 
 ---
 

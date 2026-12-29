@@ -75,7 +75,10 @@ export class AssistantMount {
           return;
         }
         const settings = document.querySelector(".assistant-settings");
-        if (settings) settings.open = true;
+        if (settings) {
+          settings.open = true;
+          settings.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        }
         input.focus();
         App.page.notifyUi({
           message: "Prompt loaded — add a BYOK key in AI model settings to run live.",

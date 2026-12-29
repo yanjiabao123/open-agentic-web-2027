@@ -18,7 +18,7 @@
         <div>
           <div class="brand-title-row">
             <h1>CompeteMesh</h1>
-            <span class="version-chip">v2.0</span>
+            <span class="version-chip">v2.5</span>
             <span class="brand-badge" id="data-mode-badge">Sample / Demo Data</span>
           </div>
           <div class="brand-sub">Open Agentic Competition Workspace · Browser-Only 5-Agent Network</div>
@@ -26,9 +26,11 @@
       </div>
       <nav class="top-nav" aria-label="Main navigation">
         <a href="#workspace">Workbench</a>
-        <a href="#assistant">5-Agent Rail</a>
         <a href="#panel-router" id="nav-router-link">BYOK Router</a>
-        <a href="agent-manifest.json">Manifest ↗</a>
+        <button type="button" class="nav-btn" id="btn-export-json">Export JSON</button>
+        <button type="button" class="nav-btn" id="btn-import-json">Import JSON</button>
+        <input id="import-json-file" type="file" accept="application/json,.json" hidden>
+        <button type="button" class="nav-btn nav-btn-accent" id="btn-open-about">About &amp; Disclosure</button>
       </nav>
     </header>
 
@@ -36,11 +38,12 @@
       <main class="workspace-pane" id="workspace">
         <section class="hero" aria-labelledby="hero-title">
           <div class="hero-copy">
-            <div class="hero-eyebrow">MVP Profile 0.3 · Zero Backend · MIT Open Source</div>
-            <h2 id="hero-title">Plan hackathons without missing rules, owners, or honest proof.</h2>
-            <p>A split-pane Open Agentic Website pairing a real competition workbench with a 5-agent Neuro SAN network, 9 local <code>website_*</code> actions, 3 read-only peer bridge actions, confirmation gates, and a zero-dependency BYOK Smart Model Router.</p>
-            <div class="sample-banner">
-              <strong>Honest Disclosure:</strong> Preloaded projects, teams, milestones, and scores are synthetic <strong>Sample / Demo Data</strong> stored only in your browser. Upgraded from a single-file Chinese rule-engine prototype (Saiyou, 9th Chuanzhi Cup, under review with no awards yet).
+            <div class="hero-eyebrow">Free · Browser-Only · Local Team Sync</div>
+            <h2 id="hero-title">Turn any competition brief into a live team plan in 30 seconds.</h2>
+            <p>Paste rules to auto-build a 6-phase board, spot overloaded owners, audit pitch claims, or let the AI assistant pull live contests and set up your workspace.</p>
+            <div class="hero-meta-line">
+              Preloaded projects are <strong>Sample / Demo Data</strong> · Stored only in this browser ·
+              <button type="button" class="link-btn" id="btn-hero-about">Origin &amp; Architecture</button>
             </div>
           </div>
           <div class="hero-controls">
@@ -48,10 +51,11 @@
               Active project
               <select id="project-select"></select>
             </label>
+            <button type="button" class="btn btn-light btn-cta" id="btn-start-brief">Paste Rules → Build Plan</button>
             <div class="hero-btn-row">
-              <button type="button" class="btn btn-light" id="btn-new-project">+ New project</button>
-              <button type="button" class="btn btn-ghost-light" id="btn-seal-quick">Seal snapshot</button>
-              <button type="button" class="btn btn-ghost-light" id="btn-reset-demo">Reset demo</button>
+              <button type="button" class="btn btn-ghost-light" id="btn-new-project">+ New</button>
+              <button type="button" class="btn btn-ghost-light" id="btn-seal-quick">Seal</button>
+              <button type="button" class="btn btn-ghost-light" id="btn-reset-demo">Reset</button>
             </div>
           </div>
         </section>
@@ -307,50 +311,37 @@
 
       <aside id="assistant" class="assistant-rail panel" aria-labelledby="assistant-heading">
         <div class="rail-head">
-          <h2 id="assistant-heading">Ask CompeteMesh</h2>
-          <span class="pill pill-info">5-Agent Network</span>
-        </div>
-        <p class="assistant-note">Coordinator delegates to 4 specialists using your own BYOK LLM key. Tool actions update the workbench live; irreversible actions always ask first.</p>
-
-        <div class="specialist-strip" aria-label="Specialist agents">
-          <span class="spec-pill">Rule Breakdown</span>
-          <span class="spec-pill">Milestone Planner</span>
-          <span class="spec-pill">Readiness Auditor</span>
-          <span class="spec-pill">Pitch Coach</span>
+          <h2 id="assistant-heading">CompeteMesh Assistant</h2>
+          <span class="pill pill-info">5 Agents</span>
         </div>
 
-        <div class="peer-strip" aria-label="Linked open agentic web peers">
-          <div class="peer-card">
-            <a href="https://deadline-desk-agent.pages.dev/" target="_blank" rel="noopener noreferrer">Deadline Desk ↗</a>
-            <div class="muted">Live open hackathons (Consent Card asks first)</div>
-          </div>
-          <div class="peer-card">
-            <a href="https://pricing-beacon-hub.github.io/" target="_blank" rel="noopener noreferrer">Pricing Beacon ↗</a>
-            <div class="muted">Public AI model rate card (Consent Card asks first)</div>
-          </div>
+        <div class="peer-inline" aria-label="Linked open agentic web peers">
+          <span>Peers:</span>
+          <a href="https://deadline-desk-agent.pages.dev/" target="_blank" rel="noopener noreferrer">Deadline Desk ↗</a>
+          <span>·</span>
+          <a href="https://pricing-beacon-hub.github.io/" target="_blank" rel="noopener noreferrer">Pricing Beacon ↗</a>
+          <span class="muted">— Consent Card asks first</span>
         </div>
 
         <div class="prompt-chips" aria-label="Quick try prompts">
-          <button type="button" class="prompt-chip" data-prompt="Summarize the active sample project's deadline, overdue tasks, role gaps, and readiness status.">Summarize workspace</button>
-          <button type="button" class="prompt-chip" data-prompt="Add a Build milestone task titled 'Verify live CORS headers' due 2027-01-04 owned by Sam (Sample).">Add a task</button>
-          <button type="button" class="prompt-chip" data-prompt="Audit this pitch draft for exaggerated claims: '100,000 active users and 100% accurate award-winning AI.'">Audit claims</button>
-          <button type="button" class="prompt-chip" data-prompt="Recommend the best BYOK model for a heavy multi-step architecture proof assuming simulated providers otari, deepseek, and gemini.">Route model</button>
-          <button type="button" class="prompt-chip" data-prompt="Ask Deadline Desk for open web or AI hackathons closing in January 2027.">Ask Deadline Desk</button>
+          <button type="button" class="prompt-chip prompt-chip-primary" data-prompt="Ask Deadline Desk for an open January AI hackathon, then create a project for it here and generate a 6-phase schedule on my board.">Find Jan contest → build board</button>
+          <button type="button" class="prompt-chip" data-prompt="Audit this pitch draft for exaggerated claims: '100,000 active users and 100% accurate award-winning AI generating $50,000 MRR.'">Audit pitch claims</button>
+          <button type="button" class="prompt-chip" data-prompt="Recommend the best BYOK model for a heavy multi-step architecture proof assuming simulated providers otari, deepseek, and gemini.">Route BYOK model</button>
           <button type="button" class="prompt-chip" data-prompt="Seal a submission readiness snapshot labeled 'Pre-submit check v2'.">Seal snapshot</button>
         </div>
 
-        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the workspace panels on the left.</p>
+        <p id="assistant-status" role="status">Connecting assistant…</p>
 
         <div id="agent-app">
           <div data-ns-slot="header"></div>
+          <div data-ns-slot="chat"></div>
           <div class="assistant-tools">
-            <div data-ns-slot="agents"></div>
             <details class="assistant-settings">
               <summary>⚙ AI model settings</summary>
               <div data-ns-slot="settings"></div>
             </details>
+            <div data-ns-slot="agents"></div>
           </div>
-          <div data-ns-slot="chat"></div>
         </div>
       </aside>
     </div>
@@ -386,8 +377,56 @@
       </form>
     </dialog>
 
+    <dialog id="edit-task-dialog" class="assistant-review" aria-labelledby="edit-task-title">
+      <h2 id="edit-task-title">Edit milestone task</h2>
+      <form method="dialog" id="edit-task-form" class="dialog-form">
+        <input id="et-id" type="hidden">
+        <label class="field">
+          Phase
+          <select id="et-phase"></select>
+        </label>
+        <label class="field">
+          Task title
+          <input id="et-title" type="text" maxlength="140" required autofocus>
+        </label>
+        <label class="field">
+          Owner
+          <input id="et-owner" type="text" maxlength="60">
+        </label>
+        <label class="field">
+          Due date
+          <input id="et-due" type="date" required>
+        </label>
+        <div class="dialog-actions">
+          <button type="submit" value="save" class="btn">Save changes</button>
+          <button type="submit" value="cancel" class="btn assistant-decline" formnovalidate>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="about-dialog" class="assistant-review" aria-labelledby="about-dialog-title">
+      <h2 id="about-dialog-title">About CompeteMesh &amp; Honest Disclosure</h2>
+      <p><strong>Synthetic Sample Data:</strong> Preloaded projects, team members, milestones, and scores are labeled <strong>Sample / Demo Data</strong> and stored solely in your browser memory or <code>localStorage</code>. Export JSON anytime to share plans with teammates.</p>
+      <p><strong>Origin &amp; Upgrade History:</strong> Upgraded from an earlier single-file Chinese rule-engine prototype (<strong>Saiyou</strong>, submitted to the 9th Chuanzhi Cup, currently under review with no awards, zero real users, and zero revenue) into an English Open Agentic Website.</p>
+      <p><strong>Open Agentic Web Architecture (MVP Profile 0.3):</strong></p>
+      <ul class="about-list">
+        <li>5-agent Neuro SAN network (<code>competemesh_coordinator</code> + 4 specialists) running client-side with your own BYOK key.</li>
+        <li>11 local <code>website_*</code> actions (including <code>create_project</code>, <code>apply_brief_plan</code>, and <code>recommend_model</code>); irreversible actions use custom confirmation dialogs with version checks.</li>
+        <li>3 read-only cross-origin bridge actions (<code>get_workspace_state</code>, <code>run_readiness_audit</code>, <code>recommend_model</code>).</li>
+        <li>Closed <code>allowed_peers</code> policy linking <strong>Deadline Desk</strong> and <strong>Pricing Beacon</strong> behind Consent Cards — visitor API keys are never shared.</li>
+        <li>Router cost figures are strictly labeled <code>public-reference-estimate</code> (never live billing).</li>
+      </ul>
+      <div class="dialog-actions">
+        <a class="btn btn-secondary" href="agent-manifest.json" target="_blank" rel="noopener noreferrer">agent-manifest.json ↗</a>
+        <a class="btn btn-secondary" href="https://github.com/yanjiabao123/open-agentic-web-2027" target="_blank" rel="noopener noreferrer">GitHub (MIT) ↗</a>
+        <form method="dialog" style="margin:0;">
+          <button type="submit" value="close" class="btn" autofocus>Close</button>
+        </form>
+      </div>
+    </dialog>
+
     <footer class="footer">
-      CompeteMesh v2.0 · Open Agentic Web Challenge 2027 · MIT Licensed · Zero backend, zero fabricated metrics · All preloaded data is Sample / Demo Data
+      CompeteMesh v2.5 · Open Agentic Web Challenge 2027 · MIT Licensed · Zero backend, zero fabricated metrics · All preloaded data is Sample / Demo Data
     </footer>
   </body>
 </html>

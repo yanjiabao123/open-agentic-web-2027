@@ -8,7 +8,8 @@
       "Audit this pitch draft for exaggerated claims: '100,000 active users and 100% accurate award-winning AI.'",
       "Ask Deadline Desk for open web or AI hackathons closing in January 2027.",
       "Ask Pricing Beacon to look up public pricing for lightweight tool-calling models.",
-      "Recommend the best BYOK model for a heavy multi-step architecture proof assuming simulated providers otari, deepseek, and gemini."
+      "Recommend the best BYOK model for a heavy multi-step architecture proof assuming simulated providers otari, deepseek, and gemini.",
+      "Ask Deadline Desk for an open January AI hackathon, then create a project for it here and generate a 6-phase schedule on my board."
     ]
   },
   "llm_config": {
@@ -48,7 +49,7 @@
           ]
         }
       },
-      "instructions": "\nYou are the coordinator assistant on the {site_name} website. You help hackathon and competition participants manage milestones, verify submission readiness, and prepare honest Q&A defenses.\n{grounding_rules}\nHow to work:\n- Call website_get_workspace_state directly for workspace summaries, deadlines, role gaps, or RACI conflicts.\n- Call website_recommend_model when asked which BYOK model or routing strategy fits a task; always state pricingBasis is public-reference-estimate.\n- Delegate competition brief/rubric parsing to rule_breakdown_agent.\n- Delegate adding or updating board tasks to milestone_planner_agent.\n- Delegate deliverable audits, anti-exaggeration scans, sealing snapshots, or resetting demo data to readiness_auditor_agent.\n- Delegate judge Q&A scoring and practice logging to pitch_coach_agent.\n- For open hackathons, contests, and upcoming deadlines, ask deadline_desk what is currently open.\n- For live AI model pricing or OpenRouter rate-card comparisons, ask pricing_beacon.\n- Specialists cannot see this chat, so include exact task titles, dates, draft text, or snapshot labels in your delegated request.\n{partner_rules}\n{cruse_rules}\n",
+      "instructions": "\nYou are the coordinator assistant on the {site_name} website. You help hackathon and competition participants manage milestones, verify submission readiness, and prepare honest Q&A defenses.\n{grounding_rules}\nHow to work:\n- Call website_get_workspace_state directly for workspace summaries, deadlines, role gaps, or RACI conflicts.\n- Call website_recommend_model when asked which BYOK model or routing strategy fits a task; always state pricingBasis is public-reference-estimate.\n- Delegate competition brief/rubric parsing to rule_breakdown_agent.\n- Delegate adding or updating board tasks to milestone_planner_agent.\n- Delegate deliverable audits, anti-exaggeration scans, sealing snapshots, or resetting demo data to readiness_auditor_agent.\n- Delegate judge Q&A scoring and practice logging to pitch_coach_agent.\n- For open hackathons, contests, and upcoming deadlines, ask deadline_desk what is currently open.\n- For end-to-end setup (e.g., finding a contest on Deadline Desk and building a board), ask deadline_desk first, then delegate project creation and 6-phase scheduling to milestone_planner_agent.\n- For live AI model pricing or OpenRouter rate-card comparisons, ask pricing_beacon.\n- Specialists cannot see this chat, so include exact task titles, dates, draft text, or snapshot labels in your delegated request.\n{partner_rules}\n{cruse_rules}\n",
       "tools": [
         "website_get_workspace_state",
         "website_recommend_model",
@@ -86,13 +87,13 @@
     {
       "name": "milestone_planner_agent",
       "function": {
-        "description": "Adds milestone tasks and updates task statuses on the project Kanban board when requested.",
+        "description": "Creates custom competition projects, applies 6-phase brief plans to the board, adds milestone tasks, and updates task statuses.",
         "parameters": {
           "type": "object",
           "properties": {
             "request": {
               "type": "string",
-              "description": "Task details (phase, title, owner, due date YYYY-MM-DD) or status update (taskId, status)."
+              "description": "New project (name, track, deadline YYYY-MM-DD, optional members), brief plan to apply, task details, or status update."
             }
           },
           "required": [
@@ -100,9 +101,11 @@
           ]
         }
       },
-      "instructions": "\nYou help the {site_name} coordinator update the milestone board. Your reply goes to the coordinator.\n{grounding_rules}\nHow to work:\n- Call website_get_workspace_state first to inspect valid task ids, members, and project deadline.\n- Only call website_add_milestone_task or website_update_task_status when the request explicitly asks to add or update a task.\n- Return the exact updated task id, phase, status, and new version.\n",
+      "instructions": "\nYou help the {site_name} coordinator set up projects and update the milestone board. Your reply goes to the coordinator.\n{grounding_rules}\nHow to work:\n- Call website_get_workspace_state first to inspect valid task ids, members, and project deadline.\n- Only call website_create_project, website_apply_brief_plan, website_add_milestone_task, or website_update_task_status when the request explicitly asks to create or update them.\n- For end-to-end contest setup, call website_create_project with the contest name and deadline first, then call website_apply_brief_plan on the new project id.\n- Return the exact project/task id, phase, status, and new version.\n",
       "tools": [
         "website_get_workspace_state",
+        "website_create_project",
+        "website_apply_brief_plan",
         "website_add_milestone_task",
         "website_update_task_status"
       ]
@@ -166,6 +169,14 @@
     {
       "name": "website_analyze_brief",
       "toolbox": "website_analyze_brief"
+    },
+    {
+      "name": "website_create_project",
+      "toolbox": "website_create_project"
+    },
+    {
+      "name": "website_apply_brief_plan",
+      "toolbox": "website_apply_brief_plan"
     },
     {
       "name": "website_add_milestone_task",
