@@ -1,0 +1,30 @@
+{
+  "name": "byok-smart-model-router",
+  "version": "0.1.0",
+  "description": "Zero-dependency browser & Node ESM smart model router for Open Agentic Websites (BYOK, cost-tier scoring, transparent selection reasons, zero impersonation).",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./catalog": "./src/catalog.js",
+    "./router": "./src/router.js",
+    "./storage": "./src/storage.js"
+  },
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\""
+  },
+  "license": "MIT",
+  "keywords": [
+    "open-agentic-web",
+    "byok",
+    "model-router",
+    "ollama",
+    "openrouter",
+    "openai-compatible",
+    "gemini",
+    "deepseek"
+  ],
+  "engines": {
+    "node": ">=22"
+  }
+}

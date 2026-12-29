@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="CompeteMesh is an Open Agentic Website for hackathon and competition teams: rule breakdown, milestones, honesty/readiness audits, pitch Q&A coaching, and a transparent BYOK Smart Model Router.">
+    <title>CompeteMesh · Open Agentic Competition Workspace</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="agent-manifest" type="application/json" href="agent-manifest.json">
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="js/app.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand-group">
+        <img src="favicon.svg" alt="" width="30" height="30">
+        <h1>CompeteMesh</h1>
+        <span class="brand-badge">Sample / Demo Data</span>
+      </div>
+      <nav class="top-nav" aria-label="Main navigation">
+        <a href="#workspace">Workspace</a>
+        <a href="#assistant">Agent Assistant</a>
+        <a href="#panel-router" id="nav-router-link">BYOK Router Lab</a>
+        <a href="agent-manifest.json">Manifest</a>
+      </nav>
+    </header>
+
+    <main class="container" id="workspace">
+      <section class="hero" aria-labelledby="hero-title">
+        <div>
+          <h2 id="hero-title" style="margin:0;font-size:1.4rem;">Plan hackathons without missing rules, owners, or honest proof.</h2>
+          <p>A browser-only Open Agentic Website running a 5-agent Neuro SAN network with local <code>website_*</code> actions, confirmation gates for irreversible actions, and a zero-dependency BYOK Smart Model Router.</p>
+          <div class="sample-banner">
+            <strong>Honest Disclosure:</strong> All preloaded projects, members, tasks, and scores are synthetic <strong>Sample / Demo Data</strong> stored only in your browser. Upgraded from a single-file Chinese rule-engine prototype (Saiyou, submitted to the 9th Chuanzhi Cup, under review with no awards yet).
+          </div>
+        </div>
+        <div class="hero-controls">
+          <label class="field" style="min-width:250px;">
+            Active sample project
+            <select id="project-select"></select>
+          </label>
+          <button type="button" class="btn btn-secondary" id="btn-seal-quick">Seal snapshot</button>
+          <button type="button" class="btn btn-secondary" id="btn-reset-demo">Reset demo</button>
+        </div>
+      </section>
+
+      <section class="metrics-grid" aria-label="Workspace summary metrics">
+        <div class="metric-card">
+          <div class="metric-label">Days to deadline</div>
+          <div class="metric-value" id="metric-days">--</div>
+          <div class="metric-sub" id="metric-deadline">Deadline</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Milestone progress</div>
+          <div class="metric-value" id="metric-progress">--%</div>
+          <div class="metric-sub" id="metric-tasks">0/0 tasks done</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Deliverable readiness</div>
+          <div class="metric-value" id="metric-materials">--%</div>
+          <div class="metric-sub" id="metric-risk">Risk level</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Team &amp; version</div>
+          <div class="metric-value" id="metric-version">v1</div>
+          <div class="metric-sub" id="metric-members">0 sample members</div>
+        </div>
+      </section>
+
+      <div class="tabs" role="tablist" aria-label="Workspace modules">
+        <button type="button" class="tab-btn" role="tab" id="tab-board" aria-selected="true" data-tab="board">Board &amp; Team</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-brief" aria-selected="false" data-tab="brief">Rule Breakdown</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-audit" aria-selected="false" data-tab="audit">Honesty &amp; Readiness</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-pitch" aria-selected="false" data-tab="pitch">Pitch &amp; Q&amp;A Coach</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-workshop" aria-selected="false" data-tab="workshop">Workshop &amp; Charts</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-router" aria-selected="false" data-tab="router">BYOK Smart Router</button>
+      </div>
+
+      <section class="panel" id="panel-board" role="tabpanel" aria-labelledby="tab-board">
+        <h2>Milestone Board &amp; Team Roles</h2>
+        <p class="muted" id="team-summary">Loading sample roles and RACI status…</p>
+        <form id="add-task-form" class="field-row" novalidate>
+          <label class="field">
+            Phase
+            <select id="task-phase"></select>
+          </label>
+          <label class="field" style="flex:2 1 240px;">
+            Task title
+            <input id="task-title" type="text" maxlength="140" placeholder="e.g., Verify CORS headers on public manifest" required>
+          </label>
+          <label class="field">
+            Owner
+            <input id="task-owner" type="text" maxlength="60" placeholder="Alex (Sample)">
+          </label>
+          <label class="field">
+            Due date
+            <input id="task-due" type="date" required>
+          </label>
+          <button type="submit" class="btn">Add task</button>
+        </form>
+        <div id="board-feedback" class="result-banner" hidden></div>
+        <div id="kanban-board" class="board-grid"></div>
+        <div class="raci-wrap">
+          <h3 style="margin:14px 0 6px;font-size:0.95rem;">RACI Ownership Matrix <span class="muted" style="font-weight:400;">(click any cell to cycle R → A → C → I → blank)</span></h3>
+          <div id="raci-matrix"></div>
+        </div>
+        <div class="output-box" id="sealed-list">No sealed readiness snapshots yet.</div>
+      </section>
+
+      <section class="panel" id="panel-brief" role="tabpanel" aria-labelledby="tab-brief" hidden>
+        <h2>Rule Breakdown (Deterministic Helper)</h2>
+        <p class="muted">Paste competition rules to extract rubric weights, deliverable requirements, and a reverse-scheduled phase plan in your browser.</p>
+        <form id="brief-form" novalidate>
+          <label class="field">
+            Competition brief text
+            <textarea id="brief-text" rows="4" placeholder="Example: Tech 30%, Design 30%, Impact 20%, Idea 20%. Requires a public HTTPS agent-manifest.json, MIT open-source repository, BYOK key UI, and a <2 min human-voice YouTube demo."></textarea>
+          </label>
+          <div style="margin-top:10px;">
+            <button type="submit" class="btn">Analyze brief</button>
+          </div>
+        </form>
+        <div id="brief-output" class="output-box" hidden></div>
+      </section>
+
+      <section class="panel" id="panel-audit" role="tabpanel" aria-labelledby="tab-audit" hidden>
+        <h2>Honesty &amp; Readiness Precheck</h2>
+        <p class="muted">Verify the 6 deliverable items and scan your pitch draft for overstated claims before sealing a local snapshot.</p>
+        <table class="list-table">
+          <thead>
+            <tr>
+              <th>Done</th>
+              <th>Deliverable</th>
+              <th>Evidence / Status</th>
+            </tr>
+          </thead>
+          <tbody id="materials-tbody"></tbody>
+        </table>
+        <form id="audit-form" style="margin-top:14px;" novalidate>
+          <label class="field">
+            Draft pitch description to scan for exaggerated claims
+            <textarea id="audit-pitch" rows="3" placeholder="Paste draft Devpost copy here to check for unverified user counts, revenue claims, or absolute guarantees."></textarea>
+          </label>
+          <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="submit" class="btn">Run readiness audit</button>
+            <button type="button" class="btn btn-secondary" id="btn-seal-audit">Seal snapshot</button>
+          </div>
+        </form>
+        <div id="audit-output" class="output-box" hidden></div>
+      </section>
+
+      <section class="panel" id="panel-pitch" role="tabpanel" aria-labelledby="tab-pitch" hidden>
+        <h2>Pitch &amp; Q&amp;A Coach</h2>
+        <p class="muted">Log practice answers against judging dimensions for deterministic feedback on concrete evidence and honest scope boundaries.</p>
+        <form id="qa-form" novalidate>
+          <div class="field-row">
+            <label class="field">
+              Judging dimension
+              <select id="qa-dimension">
+                <option>Technological Implementation</option>
+                <option>Design &amp; Product Flow</option>
+                <option>Potential Impact</option>
+                <option>Quality of the Idea</option>
+              </select>
+            </label>
+            <label class="field" style="flex:2 1 280px;">
+              Judge question
+              <input id="qa-question" type="text" maxlength="300" placeholder="How do you prove this site never leaks the visitor's API key?">
+            </label>
+          </div>
+          <label class="field">
+            Your draft answer
+            <textarea id="qa-answer" rows="3" placeholder="Explain with specific files, tests, conformance checks, and honest boundaries."></textarea>
+          </label>
+          <div style="margin-top:10px;">
+            <button type="submit" class="btn">Score &amp; log answer</button>
+          </div>
+        </form>
+        <div id="qa-output" class="output-box">No Q&amp;A practice entries logged yet.</div>
+      </section>
+
+      <section class="panel" id="panel-workshop" role="tabpanel" aria-labelledby="tab-workshop" hidden>
+        <h2>Submission Workshop &amp; Sample Charts</h2>
+        <p class="muted">Lightweight inline SVG charts generated directly from the active project's <strong>Sample / Demo Data</strong>, plus one-click honest Markdown exports.</p>
+        <div class="charts-grid">
+          <div class="chart-card">
+            <h3>4-Dimension Rubric Self-Check (Sample Data)</h3>
+            <div id="chart-radar"></div>
+          </div>
+          <div class="chart-card">
+            <h3>Deliverable Readiness &amp; Milestones</h3>
+            <div id="chart-donut"></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="btn" id="btn-ws-readme">Generate README Draft</button>
+          <button type="button" class="btn btn-secondary" id="btn-ws-script">&lt;2 Min Video Script</button>
+          <button type="button" class="btn btn-secondary" id="btn-ws-disclosure">Honest Disclosure</button>
+          <button type="button" class="btn btn-secondary" id="btn-ws-copy">Copy Markdown</button>
+          <button type="button" class="btn btn-secondary" id="btn-ws-download">Download .md</button>
+          <span class="muted" id="ws-status"></span>
+        </div>
+        <pre id="workshop-preview" class="md-preview">Click a generator button above to build a grounded Markdown artifact from the active project.</pre>
+      </section>
+
+      <section class="panel" id="panel-router" role="tabpanel" aria-labelledby="tab-router" hidden>
+        <h2>BYOK Smart Model Router Lab</h2>
+        <p class="muted">Preview the standalone zero-dependency <code>byok-smart-model-router</code> package. Cost figures are strictly labeled <strong>public-reference-estimate</strong> (never live billing).</p>
+        <div class="field-row">
+          <label class="field" style="flex:2 1 260px;">
+            Sample task to route
+            <input id="router-task" type="text" value="Provide a deep reasoning proof and complex multi-step architecture trade-off analysis">
+          </label>
+          <label class="field">
+            Strategy
+            <select id="router-pref">
+              <option value="free_first">free_first (default)</option>
+              <option value="quality_first">quality_first</option>
+              <option value="local_only">local_only</option>
+            </select>
+          </label>
+          <label class="field">
+            Simulated / detected Ollama tag
+            <input id="router-ollama-tag" type="text" placeholder="e.g., qwen2.5-coder:7b">
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            DeepSeek Key (local only, optional)
+            <input id="router-key-deepseek" type="password" autocomplete="off" placeholder="sk-...">
+          </label>
+          <label class="field">
+            Otari Key (local only, optional)
+            <input id="router-key-otari" type="password" autocomplete="off" placeholder="otk_...">
+          </label>
+          <label class="field">
+            Gemini Key (local only, optional)
+            <input id="router-key-gemini" type="password" autocomplete="off" placeholder="AIza...">
+          </label>
+          <button type="button" class="btn" id="btn-router-eval">Explain recommendation</button>
+          <button type="button" class="btn btn-secondary" id="btn-router-probe">Probe local Ollama</button>
+        </div>
+        <div id="router-output" class="output-box">Click <strong>Explain recommendation</strong> to inspect transparent scoring, alternatives, and upgrade hints.</div>
+      </section>
+
+      <section id="assistant" class="assistant panel" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask CompeteMesh (5-Agent Network)</h2>
+        <p class="muted">The coordinator delegates to 4 specialists (<code>rule_breakdown_agent</code>, <code>milestone_planner_agent</code>, <code>readiness_auditor_agent</code>, <code>pitch_coach_agent</code>) running directly in your browser using your own LLM key.</p>
+        <p class="assistant-note">Your messages and the workspace data the assistant reads go only to the LLM provider you select in settings below. Irreversible actions (sealing snapshots or resetting demo data) always ask for your confirmation first.</p>
+        <div class="peer-strip" aria-label="Linked open agentic web peers">
+          <div class="peer-card">
+            <a href="https://deadline-desk-agent.pages.dev/" target="_blank" rel="noopener noreferrer">Deadline Desk ↗</a>
+            <div class="muted">Live board of open hackathons &amp; prize contests. A Consent Card asks before contacting; your API key is never shared.</div>
+          </div>
+          <div class="peer-card">
+            <a href="https://pricing-beacon-hub.github.io/" target="_blank" rel="noopener noreferrer">Pricing Beacon ↗</a>
+            <div class="muted">Public AI model rate-card &amp; OpenRouter pricing lookup. A Consent Card asks before contacting; your API key is never shared.</div>
+          </div>
+        </div>
+        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the workspace panels above.</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-tools">
+            <div data-ns-slot="agents"></div>
+            <details class="assistant-settings">
+              <summary>⚙ AI model settings</summary>
+              <div data-ns-slot="settings"></div>
+            </details>
+          </div>
+          <div data-ns-slot="chat"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      CompeteMesh · Open Agentic Web Challenge 2027 · MIT Licensed · Zero backend, zero fabricated metrics · All preloaded data is Sample / Demo Data
+    </footer>
+  </body>
+</html>

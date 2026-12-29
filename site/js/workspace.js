@@ -1,0 +1,566 @@
+// Pure client-side business logic for CompeteMesh.
+// Shared identically by manual UI controls, local site-actions.js, and bridge-actions.js.
+// Operations return { ok: false, reason } on invalid input without mutating state.
+
+import {
+  CLAIM_AUDIT_RULES,
+  PHASES,
+  PHASE_WEIGHTS,
+  REQUIRED_ROLES,
+  SITE_FACTS,
+  buildInitialSampleState,
+} from "./data.js";
+
+const VALID_STATUSES = new Set(["todo", "doing", "done"]);
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function deepClone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function deterministicHexDigest(text) {
+  // Fast non-cryptographic 64-bit-style hex digest suitable synchronously in both browser & Node.
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b1;
+  const input = String(text || "");
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= ch + i;
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return `${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
+}
+
+function addDays(isoDate, deltaDays) {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+}
+
+function daysBetween(startIso, endIso) {
+  const a = new Date(`${startIso}T00:00:00Z`).getTime();
+  const b = new Date(`${endIso}T00:00:00Z`).getTime();
+  return Math.round((b - a) / 86_400_000);
+}
+
+function parseWeight(text, keyword, fallback) {
+  const re = new RegExp(`${keyword}[^\\d]{0,16}(\\d{1,3})\\s*%?`, "i");
+  const match = re.exec(text);
+  if (!match) return fallback;
+  const val = Number.parseInt(match[1], 10);
+  return val >= 5 && val <= 100 ? val : fallback;
+}
+
+export class CompeteMeshWorkspace {
+  /**
+   * @param {object} [options]
+   * @param {string} [options.today="2026-12-29"] - Deterministic date anchor (YYYY-MM-DD).
+   * @param {object} [options.initialState] - Optional hydrated state.
+   * @param {() => void} [options.onChange] - Fired after valid state mutations.
+   */
+  constructor({ today = "", initialState = null, onChange = null } = {}) {
+    this.today = ISO_DATE_RE.test(today) ? today : new Date().toISOString().slice(0, 10);
+    this.state =
+      initialState && Array.isArray(initialState.projects) && initialState.projects.length
+        ? deepClone(initialState)
+        : buildInitialSampleState(this.today);
+    this.onChange = typeof onChange === "function" ? onChange : () => {};
+    this.seq = 100;
+  }
+
+  _nextId(prefix) {
+    this.seq += 1;
+    return `${prefix}-${this.seq}`;
+  }
+
+  _findProject(projectId) {
+    const id = String(projectId || "").trim() || this.state.activeProjectId;
+    return this.state.projects.find((p) => p.id === id) || null;
+  }
+
+  _roleGaps(project) {
+    return REQUIRED_ROLES.map((req) => {
+      const have = project.members.filter((m) => m.role === req.role).length;
+      return { role: req.role, need: req.need, have, missing: Math.max(0, req.need - have) };
+    }).filter((item) => item.missing > 0);
+  }
+
+  _raciIssues(project) {
+    const issues = [];
+    const accountCounts = {};
+    for (const phase of PHASES) {
+      const row = project.raci[phase] || {};
+      const owners = Object.keys(row).filter((mid) => row[mid] === "A");
+      if (!owners.length) {
+        issues.push({ type: "no_owner", phase, detail: `${phase} has no Accountable (A) owner.` });
+      }
+      for (const mid of owners) {
+        accountCounts[mid] = (accountCounts[mid] || 0) + 1;
+      }
+    }
+    for (const [mid, count] of Object.entries(accountCounts)) {
+      if (count >= 3) {
+        const member = project.members.find((m) => m.id === mid);
+        issues.push({
+          type: "overloaded",
+          member: member ? member.name : mid,
+          detail: `${member ? member.name : mid} is Accountable (A) for ${count} phases.`,
+        });
+      }
+    }
+    return issues;
+  }
+
+  _summarizeProject(project) {
+    const totalTasks = project.tasks.length;
+    const doneTasks = project.tasks.filter((t) => t.status === "done").length;
+    const overdueTasks = project.tasks.filter(
+      (t) => t.status !== "done" && daysBetween(this.today, t.due) < 0,
+    );
+    const checkedMaterials = project.materials.filter((m) => m.checked).length;
+    const materialsPct = project.materials.length
+      ? Math.round((checkedMaterials / project.materials.length) * 100)
+      : 0;
+    const roleGaps = this._roleGaps(project);
+    const raciIssues = this._raciIssues(project);
+    const daysLeft = daysBetween(this.today, project.deadline);
+    const riskLevel = overdueTasks.length > 0 ? "high" : roleGaps.length > 0 || materialsPct < 80 ? "medium" : "low";
+
+    return {
+      id: project.id,
+      name: project.name,
+      isSample: true,
+      track: project.track,
+      deadline: project.deadline,
+      daysLeft,
+      version: project.version,
+      riskLevel,
+      taskProgress: { done: doneTasks, total: totalTasks, pct: totalTasks ? Math.round((doneTasks / totalTasks) * 100) : 0 },
+      overdueTasks: deepClone(overdueTasks),
+      materialsPct,
+      roleGaps,
+      raciIssues,
+      members: deepClone(project.members),
+      rubric: deepClone(project.rubric),
+      tasks: deepClone(project.tasks),
+      materials: deepClone(project.materials),
+      raci: deepClone(project.raci),
+      qaLog: deepClone(project.qaLog),
+      sealedPacks: deepClone(project.sealedPacks),
+    };
+  }
+
+  setActiveProject(projectId) {
+    const project = this._findProject(projectId);
+    if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
+    this.state.activeProjectId = project.id;
+    this.onChange();
+    return { ok: true, activeProjectId: project.id };
+  }
+
+  readState(projectId = "") {
+    const active = this._findProject(projectId) || this.state.projects[0];
+    return {
+      today: this.today,
+      isSampleData: true,
+      activeProjectId: active.id,
+      version: active.version,
+      siteFacts: deepClone(SITE_FACTS),
+      projects: this.state.projects.map((p) => ({
+        id: p.id,
+        name: p.name,
+        track: p.track,
+        deadline: p.deadline,
+        daysLeft: daysBetween(this.today, p.deadline),
+        version: p.version,
+        materialsPct: p.materials.length
+          ? Math.round((p.materials.filter((m) => m.checked).length / p.materials.length) * 100)
+          : 0,
+      })),
+      activeProject: this._summarizeProject(active),
+    };
+  }
+
+  analyzeBrief({ projectId = "", briefText = "", deadline = "" } = {}) {
+    const text = String(briefText || "").trim();
+    if (text.length < 15) {
+      return { ok: false, reason: "Please provide at least 15 characters of competition brief text." };
+    }
+    const project = this._findProject(projectId) || this.state.projects[0];
+    const targetDeadline = ISO_DATE_RE.test(deadline) ? deadline : project.deadline;
+    const span = Math.max(6, daysBetween(this.today, targetDeadline));
+
+    const criteria = [
+      { name: "Technological Implementation", weight: parseWeight(text, "tech(?:nical|nological)?", 25) },
+      { name: "Design & UX", weight: parseWeight(text, "design|ux|usability", 25) },
+      { name: "Potential Impact", weight: parseWeight(text, "impact|community|adoption", 25) },
+      { name: "Quality of the Idea", weight: parseWeight(text, "idea|innovation|originality", 25) },
+    ];
+
+    const deliverables = [];
+    if (/video|youtube|demo/i.test(text)) deliverables.push("Public YouTube demo video (<2 min, human voice narration)");
+    if (/manifest|json|hocon|agentic/i.test(text)) deliverables.push("Public CORS-enabled agent-manifest.json and .network.json");
+    if (/open[- ]source|github|mit|license/i.test(text)) deliverables.push("Public open-source repository with license");
+    if (/byok|key|router/i.test(text)) deliverables.push("Visitor-controlled BYOK model configuration UI");
+    if (!deliverables.length) {
+      deliverables.push("Working public demo URL", "Clear written project description", "Screenshots and verification checklist");
+    }
+
+    let elapsedRatio = 0;
+    const schedule = PHASE_WEIGHTS.map((p) => {
+      elapsedRatio += p.ratio;
+      const offset = Math.min(span, Math.max(1, Math.round(span * elapsedRatio)));
+      return {
+        phase: p.name,
+        suggestedDue: addDays(this.today, offset),
+        output: p.output,
+      };
+    });
+
+    return {
+      ok: true,
+      mode: "deterministic-rule-breakdown",
+      projectId: project.id,
+      deadline: targetDeadline,
+      daysAvailable: span,
+      criteria,
+      deliverables,
+      schedule,
+      note: "Rule-based estimate from browser logic; confirm exact rubric weights against the official rules.",
+    };
+  }
+
+  addMilestoneTask({ projectId = "", phase = "", title = "", owner = "", due = "", status = "todo" } = {}) {
+    const project = this._findProject(projectId);
+    if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
+    if (!PHASES.includes(phase)) {
+      return { ok: false, reason: `Invalid phase "${phase}". Choose one of: ${PHASES.join(", ")}.` };
+    }
+    const cleanTitle = String(title || "").trim();
+    if (!cleanTitle) return { ok: false, reason: "Task title is required." };
+    const cleanOwner = String(owner || "").trim() || (project.members[0]?.name || "Unassigned");
+    if (!ISO_DATE_RE.test(String(due || "").trim())) {
+      return { ok: false, reason: "Due date must use YYYY-MM-DD format." };
+    }
+    const cleanStatus = VALID_STATUSES.has(status) ? status : "todo";
+    const task = {
+      id: this._nextId("t"),
+      phase,
+      title: cleanTitle,
+      owner: cleanOwner,
+      due: String(due).trim(),
+      status: cleanStatus,
+    };
+    project.tasks.push(task);
+    project.version += 1;
+    this.onChange();
+    return { ok: true, task: deepClone(task), version: project.version, projectId: project.id };
+  }
+
+  updateTaskStatus({ projectId = "", taskId = "", status = "" } = {}) {
+    const project = this._findProject(projectId);
+    if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
+    const task = project.tasks.find((t) => t.id === taskId);
+    if (!task) return { ok: false, reason: `Task "${taskId}" was not found in ${project.name}.` };
+    if (!VALID_STATUSES.has(status)) {
+      return { ok: false, reason: `Invalid status "${status}". Choose todo, doing, or done.` };
+    }
+    task.status = status;
+    project.version += 1;
+    this.onChange();
+    return { ok: true, task: deepClone(task), version: project.version, projectId: project.id };
+  }
+
+  toggleMaterial({ projectId = "", key = "", checked = false, evidence = null } = {}) {
+    const project = this._findProject(projectId);
+    if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
+    const item = project.materials.find((m) => m.key === key);
+    if (!item) return { ok: false, reason: `Material item "${key}" not found.` };
+    item.checked = Boolean(checked);
+    if (evidence !== null) item.evidence = String(evidence).trim();
+    project.version += 1;
+    this.onChange();
+    return { ok: true, item: deepClone(item), version: project.version };
+  }
+
+  updateRaciCell({ projectId = "", phase = "", memberId = "", roleCode = "" } = {}) {
+    const project = this._findProject(projectId);
+    if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
+    if (!PHASES.includes(phase)) {
+      return { ok: false, reason: `Invalid phase "${phase}". Choose one of: ${PHASES.join(", ")}.` };
+    }
+    const member = project.members.find((m) => m.id === memberId);
+    if (!member) {
+      return { ok: false, reason: `Unknown member "${memberId}".` };
+    }
+    const code = String(roleCode || "").trim().toUpperCase();
+    if (!["", "R", "A", "C", "I"].includes(code)) {
+      return { ok: false, reason: `Invalid RACI code "${roleCode}". Use R, A, C, I, or blank.` };
+    }
+    if (!project.raci[phase]) project.raci[phase] = {};
+    if (code === "") {
+      delete project.raci[phase][memberId];
+    } else {
+      project.raci[phase][memberId] = code;
+    }
+    project.version += 1;
+    this.onChange();
+    return {
+      ok: true,
+      phase,
+      memberId,
+      roleCode: code,
+      version: project.version,
+      raciIssues: this._raciIssues(project),
+    };
+  }
+
+  buildWorkshopMarkdown({ projectId = "", kind = "readme" } = {}) {
+    const project = this._findProject(projectId) || this.state.projects[0];
+    const summary = this._summarizeProject(project);
+    const audit = this.runReadinessAudit({ projectId: project.id });
+    const cleanKind = ["readme", "video_script", "disclosure"].includes(kind) ? kind : "readme";
+
+    if (cleanKind === "video_script") {
+      return {
+        ok: true,
+        kind: cleanKind,
+        filename: `${project.id}-video-script.md`,
+        markdown: [
+          `# ${project.name} — <2 Min Demo Script (Human Voice)`,
+          "",
+          "> Reminder: Must be recorded in your own voice (no AI voiceover) and stay under 2:00.",
+          "",
+          "## 0:00–0:20 · Problem & Honest Context",
+          `- Introduce ${project.name} (explicitly noting preloaded data is **Sample / Demo Data**).`,
+          `- Explain the workflow gap: teams miss rubric weights, overload one owner, or submit unverified claims.`,
+          "",
+          "## 0:20–0:55 · Browser Workspace & 5-Agent Network",
+          `- Show ${summary.taskProgress.done}/${summary.taskProgress.total} sample tasks across 6 phases and RACI ownership.`,
+          `- Open the AI assistant (` + "`#agent-app`" + `), show **BYOK** settings (key stays in browser), and run one tool-grounded read.`,
+          "",
+          "## 0:55–1:25 · Safety Gate & Cross-Site Peer Interop",
+          `- Trigger an irreversible action (e.g., Seal Snapshot) and show the confirmation dialog + version check.`,
+          `- Show the linked peer sites (${SITE_FACTS.linkedPeers.map((p) => p.name).join(", ")}), noting the Consent Card appears before contact.`,
+          "",
+          "## 1:25–1:50 · Community Tool & Verification",
+          `- Show the standalone **BYOK Smart Model Router** tab: cost tiers, transparent selection reason, public-reference-estimate disclaimer, and zero impersonation.`,
+          `- Close with the Stage 1 conformance result (no fabricated usage metrics).`,
+        ].join("\n"),
+      };
+    }
+
+    if (cleanKind === "disclosure") {
+      return {
+        ok: true,
+        kind: cleanKind,
+        filename: `${project.id}-honest-disclosure.md`,
+        markdown: [
+          `# Honest Disclosure — ${project.name}`,
+          "",
+          `- **Data Status**: All preloaded projects, team members, milestones, and readiness scores are synthetic **Sample / Demo Data** stored locally in the visitor's browser.`,
+          `- **Origin & Update Disclosure**: ${SITE_FACTS.originHistoryNote}`,
+          `- **Cost Estimates**: Token/USD figures in \`byok-smart-model-router\` are labeled \`public-reference-estimate\` (not live provider billing).`,
+          `- **Known Limitations**:`,
+          ...SITE_FACTS.limitations.map((line) => `  - ${line}`),
+        ].join("\n"),
+      };
+    }
+
+    return {
+      ok: true,
+      kind: cleanKind,
+      filename: `${project.id}-devpost-readme.md`,
+      markdown: [
+        `# ${project.name}`,
+        "",
+        `> **Status Notice**: Preloaded records are **Sample / Demo Data** (v${summary.version}, deadline \`${summary.deadline}\`, ${summary.daysLeft} day(s) remaining from \`${this.today}\`).`,
+        "",
+        "## Rubric Snapshot",
+        ...summary.rubric.map((r) => `- **${r.name}** (${r.weight}% weight) — Sample self-check: ${r.selfScore}/100`),
+        "",
+        `## Readiness Checklist (${audit.score}/100 · ${audit.verdict})`,
+        ...audit.itemResults.map((i) => `- [${i.status === "pass" ? "x" : " "}] **${i.name}** — ${i.evidence || i.note}`),
+        "",
+        "## Milestone Progress",
+        `- Completed: **${summary.taskProgress.done}/${summary.taskProgress.total}** (${summary.taskProgress.pct}%)`,
+        `- Overdue tasks: **${summary.overdueTasks.length}**`,
+        `- Role gaps: ${summary.roleGaps.length ? summary.roleGaps.map((g) => `${g.role} (-${g.missing})`).join(", ") : "None"}`,
+        "",
+        "## Linked Open Agentic Web Peers",
+        ...SITE_FACTS.linkedPeers.map((p) => `- [${p.name}](${p.pageUrl}) — ${p.purpose}`),
+        "",
+        "## Origin & Honesty Disclosure",
+        SITE_FACTS.originHistoryNote,
+      ].join("\n"),
+    };
+  }
+
+  runReadinessAudit({ projectId = "", draftPitchText = "" } = {}) {
+    const project = this._findProject(projectId) || this.state.projects[0];
+    const itemResults = project.materials.map((m) => {
+      const hasEvidence = String(m.evidence || "").trim().length >= 8;
+      let status = "missing";
+      let note = "Not checked yet.";
+      if (m.checked && hasEvidence) {
+        status = "pass";
+        note = "Checked with supporting evidence.";
+      } else if (m.checked) {
+        status = "risk";
+        note = "Checked, but evidence note is too short to verify.";
+      }
+      return { key: m.key, name: m.name, status, note, evidence: m.evidence };
+    });
+
+    const claimWarnings = [];
+    const pitch = String(draftPitchText || "").trim();
+    if (pitch) {
+      for (const rule of CLAIM_AUDIT_RULES) {
+        const match = rule.pattern.exec(pitch);
+        if (match) {
+          claimWarnings.push({
+            ruleId: rule.id,
+            label: rule.label,
+            excerpt: match[0],
+            suggestion: rule.suggestion,
+          });
+        }
+      }
+    }
+
+    const passCount = itemResults.filter((r) => r.status === "pass").length;
+    const riskCount = itemResults.filter((r) => r.status === "risk").length;
+    const baseScore = itemResults.length
+      ? Math.round(((passCount + riskCount * 0.5) / itemResults.length) * 100)
+      : 0;
+    const penalty = Math.min(30, claimWarnings.length * 10);
+    const score = Math.max(0, baseScore - penalty);
+    const verdict = score >= 85 && claimWarnings.length === 0 ? "ready" : score >= 55 ? "needs_work" : "blocked";
+
+    return {
+      ok: true,
+      mode: "deterministic-honesty-audit",
+      projectId: project.id,
+      projectName: project.name,
+      isSampleData: true,
+      version: project.version,
+      score,
+      verdict,
+      itemResults,
+      claimWarnings,
+      summary: `${passCount}/${itemResults.length} checklist items backed by evidence; ${claimWarnings.length} claim warning(s) detected.`,
+    };
+  }
+
+  recordQaPractice({ projectId = "", dimension = "", question = "", answer = "" } = {}) {
+    const project = this._findProject(projectId);
+    if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
+    const cleanDim = String(dimension || "").trim() || "Technical Implementation";
+    const cleanQuestion = String(question || "").trim();
+    const cleanAnswer = String(answer || "").trim();
+    if (!cleanQuestion || cleanAnswer.length < 10) {
+      return { ok: false, reason: "Provide both a question and an answer of at least 10 characters." };
+    }
+
+    const hasEvidence = /(http|manifest|test|check|repo|demo|sample|conformance|sha-?256|byok|\d+)/i.test(cleanAnswer);
+    const hasBoundary = /(limit|cannot|doesn't|manual|local|demo|sample|fallback|pending)/i.test(cleanAnswer);
+    const score = Math.min(
+      10,
+      4 + (cleanAnswer.length >= 45 ? 2 : 0) + (hasEvidence ? 2 : 0) + (hasBoundary ? 2 : 0),
+    );
+    const tips = [];
+    if (!hasEvidence) tips.push("Cite concrete evidence (file name, live URL, conformance check, or test result).");
+    if (!hasBoundary) tips.push("State one explicit boundary or honest limitation (e.g., Sample Data, no backend).");
+    if (!tips.length) tips.push("Strong grounded answer with evidence and clear scope boundaries.");
+
+    const entry = {
+      id: this._nextId("qa"),
+      dimension: cleanDim,
+      question: cleanQuestion,
+      answer: cleanAnswer,
+      rubricScore: score,
+      feedback: tips.join(" "),
+      recordedAt: new Date().toISOString(),
+    };
+    project.qaLog.unshift(entry);
+    project.version += 1;
+    this.onChange();
+    return { ok: true, entry: deepClone(entry), version: project.version, projectId: project.id };
+  }
+
+  checkSealSubmission({ projectId = "", label = "", expectedVersion } = {}) {
+    const project = this._findProject(projectId);
+    if (!project) return { ok: false, reason: `Unknown project "${projectId}".` };
+    const cleanLabel = String(label || "").trim();
+    if (!cleanLabel) return { ok: false, reason: "Snapshot label is required." };
+    if (expectedVersion !== project.version) {
+      return {
+        ok: false,
+        reason: `Project state changed (expected version ${expectedVersion}, current version ${project.version}). Read the latest workspace state first.`,
+      };
+    }
+    const audit = this.runReadinessAudit({ projectId: project.id });
+    const digestPayload = JSON.stringify({
+      projectId: project.id,
+      version: project.version,
+      label: cleanLabel,
+      score: audit.score,
+      verdict: audit.verdict,
+    });
+    return {
+      ok: true,
+      project: { id: project.id, name: project.name, version: project.version },
+      label: cleanLabel,
+      score: audit.score,
+      verdict: audit.verdict,
+      summary: audit.summary,
+      digest: `cm-${deterministicHexDigest(digestPayload)}`,
+    };
+  }
+
+  sealSubmissionPack(args = {}) {
+    const check = this.checkSealSubmission(args);
+    if (!check.ok) return check;
+    const project = this._findProject(check.project.id);
+    const pack = {
+      id: this._nextId("seal"),
+      label: check.label,
+      projectVersion: check.project.version,
+      score: check.score,
+      verdict: check.verdict,
+      digest: check.digest,
+      sealedAt: new Date().toISOString(),
+    };
+    project.sealedPacks.unshift(pack);
+    project.version += 1;
+    this.onChange();
+    return { ok: true, pack: deepClone(pack), version: project.version };
+  }
+
+  checkResetWorkspace({ expectedVersion } = {}) {
+    const active = this._findProject(this.state.activeProjectId) || this.state.projects[0];
+    if (expectedVersion !== active.version) {
+      return {
+        ok: false,
+        reason: `Workspace version mismatch (expected ${expectedVersion}, current ${active.version}). Read the latest workspace state first.`,
+      };
+    }
+    return {
+      ok: true,
+      activeProjectName: active.name,
+      currentVersion: active.version,
+      taskCount: this.state.projects.reduce((sum, p) => sum + p.tasks.length, 0),
+      sealedCount: this.state.projects.reduce((sum, p) => sum + p.sealedPacks.length, 0),
+    };
+  }
+
+  resetDemoWorkspace(args = {}) {
+    const check = this.checkResetWorkspace(args);
+    if (!check.ok) return check;
+    this.state = buildInitialSampleState(this.today);
+    this.onChange();
+    return { ok: true, reset: true, activeProjectId: this.state.activeProjectId, version: this.readState().version };
+  }
+}

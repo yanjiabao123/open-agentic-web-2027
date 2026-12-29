@@ -1,0 +1,89 @@
+{
+  "brand": "CompeteMesh Assistant",
+  "networks": [
+    {
+      "name": "competemesh",
+      "front_man": "competemesh_coordinator",
+      "hocon": "./competemesh.network.json",
+      "description": "Plan hackathons and competitions with four specialists: rule breakdown, milestone planning, honesty/readiness audit, and pitch Q&A coaching.",
+      "tags": [
+        "agentified-website",
+        "hackathon",
+        "competition-planner"
+      ],
+      "sample_queries": [
+        "Summarize the active sample project's deadline, overdue tasks, role gaps, and readiness status.",
+        "Break down this competition brief: Tech 30%, Design 30%, Impact 20%, Idea 20%, requiring a public manifest, MIT repo, and <2 min demo video.",
+        "Add a Build milestone task titled 'Run CORS header check' due 2027-01-04 owned by Sam (Sample).",
+        "Audit this pitch draft for exaggerated claims: '100,000 active users and 100% accurate award-winning AI.'",
+        "Ask Deadline Desk for open web or AI hackathons closing in January 2027.",
+        "Ask Pricing Beacon to look up public pricing for lightweight tool-calling models."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://deadline-desk-agent.pages.dev",
+    "https://pricing-beacon-hub.github.io"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only the partner sites in allowed_peers, after the visitor agrees."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "competemesh",
+    "front_man": "competemesh_coordinator",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1d4ed8"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "competemesh",
+        "front_man": "competemesh_coordinator",
+        "aliases": [
+          "competemesh",
+          "competemesh_coordinator"
+        ],
+        "url": "competemesh"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_workspace_state",
+      "analyze_brief",
+      "run_readiness_audit",
+      "add_milestone_task",
+      "update_task_status",
+      "record_qa_practice",
+      "seal_submission_pack",
+      "reset_demo_workspace"
+    ]
+  }
+}
